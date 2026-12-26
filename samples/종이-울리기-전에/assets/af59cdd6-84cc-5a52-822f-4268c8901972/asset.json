@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "kind": "character",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 115,
+      "frameHeight": 92,
+      "frameCount": 1,
+      "durations": [
+        100
+      ],
+      "loop": true,
+      "anchor": {
+        "x": 94,
+        "y": 46
+      }
+    },
+    "치기": {
+      "frameWidth": 115,
+      "frameHeight": 92,
+      "frameCount": 7,
+      "durations": [
+        200,
+        260,
+        50,
+        35,
+        120,
+        90,
+        400
+      ],
+      "loop": false,
+      "anchor": {
+        "x": 94,
+        "y": 46
+      }
+    }
+  }
+}

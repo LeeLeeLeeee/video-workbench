@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "438c9ff3-ca8e-50e1-a077-d349d12732d7",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "prop",
+  "name": "난간",
+  "motions": {},
+  "files": {
+    "asset.json": "d4d664d6a661f33b08afec8e2cc29d35caad4a2058915ff122ae52778bb30a6d",
+    "prop.json": "bbbbea5e78a0d5bc8d06da433a97a323c61319d8dc1438d194e368cc10f2dee8",
+    "prop.png": "e92d9f73d1f7247a6a3fb79451bc859f7cac6713f8ebe83222c7b946c0bdb312"
+  },
+  "profile": null
+}

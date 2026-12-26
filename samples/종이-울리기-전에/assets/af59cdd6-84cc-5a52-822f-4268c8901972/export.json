@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "af59cdd6-84cc-5a52-822f-4268c8901972",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "character",
+  "name": "종지기 팔",
+  "motions": {
+    "기준그림": {
+      "motionId": "cafddd43-c9a4-59d5-af32-159da7bc75e4",
+      "cutIds": [
+        "c-1"
+      ]
+    },
+    "치기": {
+      "motionId": "47a6e6bc-b83b-5ca0-9c67-c63772816e94",
+      "cutIds": [
+        "c-1",
+        "c-2",
+        "c-3",
+        "c-4",
+        "c-5",
+        "c-6",
+        "c-7"
+      ]
+    }
+  },
+  "files": {
+    "asset.json": "44a9a7ab20ac272f357f46c4a4ea0a24f5174578d95c8e4923b9217b8fdcb8ee",
+    "기준그림.png": "5bea0ff7549d7fff9ba131250bd0a09c48451de8a1eaeb739ede41553c9b4c5a",
+    "치기.png": "db222140a518fb664cf142e5b6db8d55bbabd7a839b04bba48710dcd2ee40662"
+  },
+  "profile": null
+}

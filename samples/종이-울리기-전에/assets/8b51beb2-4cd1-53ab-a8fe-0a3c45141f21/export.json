@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "8b51beb2-4cd1-53ab-a8fe-0a3c45141f21",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "character",
+  "name": "톨",
+  "motions": {
+    "기준그림": {
+      "motionId": "056b7543-3640-51a5-a300-62559050c932",
+      "cutIds": [
+        "c-1"
+      ]
+    },
+    "듣기": {
+      "motionId": "c146f0bc-aa62-5010-9870-d10c25509775",
+      "cutIds": [
+        "c-1"
+      ]
+    },
+    "웅크림": {
+      "motionId": "0b86f884-9398-52f8-8d2a-f8b04418ba3d",
+      "cutIds": [
+        "c-1"
+      ]
+    },
+    "돌진": {
+      "motionId": "2a1d6320-185e-5473-8bc9-acd6c18803b9",
+      "cutIds": [
+        "c-1",
+        "c-2"
+      ]
+    },
+    "꽂기": {
+      "motionId": "c344438c-60bd-5ead-ad5c-2d5af4f59d00",
+      "cutIds": [
+        "c-1"
+      ]
+    },
+    "일어섬": {
+      "motionId": "091298c2-ad38-5b8e-b446-7e2a6facf683",
+      "cutIds": [
+        "c-1"
+      ]
+    }
+  },
+  "files": {
+    "asset.json": "72c31c5c45023bf2a9a1fccf7ba6aac3f81bc9d21088b343b0fe096e1b6ceffa",
+    "기준그림.png": "ca3c4e69747f2b55298cd8eb532fa4d261592b42a4419b49368dedfb237f930b",
+    "꽂기.png": "89d3587303c427b862456398acde2203161718627f1d7c167f4909012a91e66a",
+    "돌진.png": "039b91237bf43bbf7c26ba36ad6d2f78e59e693216b7215d49bad3edd4c5f668",
+    "듣기.png": "5474a8990f12e4b9db8287909c75e46035740a52deba91978dc9d0881758abfe",
+    "웅크림.png": "e0e38e12f51f748703a7f0a3a66e3e9a8466508591fc14414091be6b7f29fa7b",
+    "일어섬.png": "9d95adcec9f08185c7f7289503f24c9e9b15720b1ea2a09a4b8138b4628119a8"
+  },
+  "profile": null
+}

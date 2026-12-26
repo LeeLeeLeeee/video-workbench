@@ -1,0 +1,580 @@
+{
+  "id": "hit",
+  "title": "타격",
+  "ms": 2000,
+  "background": "#0b1020",
+  "items": [
+    {
+      "id": "wall",
+      "asset": "먼 벽",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        199
+      ],
+      "depth": 0.35,
+      "tile": true
+    },
+    {
+      "id": "pillar",
+      "asset": "기둥",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        204
+      ],
+      "depth": 0.7,
+      "tile": true
+    },
+    {
+      "id": "floor",
+      "asset": "바닥",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        200
+      ],
+      "depth": 1,
+      "tile": true
+    },
+    {
+      "id": "bell",
+      "asset": "종",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        122,
+        8
+      ]
+    },
+    {
+      "id": "back",
+      "asset": "종지기 뒤",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        232,
+        152
+      ]
+    },
+    {
+      "id": "gear",
+      "asset": "종지기 톱니",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        224,
+        98
+      ]
+    },
+    {
+      "id": "body",
+      "asset": "종지기 몸",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        232,
+        152
+      ]
+    },
+    {
+      "id": "arm",
+      "asset": "종지기 팔",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        240,
+        42
+      ]
+    },
+    {
+      "id": "tol",
+      "asset": "톨",
+      "animation": "돌진",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        30,
+        152
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "id": "e1",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 0,
+      "center": [
+        186,
+        92
+      ],
+      "zoom": 1.3333
+    },
+    {
+      "id": "e2",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 300
+      },
+      "ms": 50,
+      "center": [
+        214,
+        98
+      ],
+      "zoom": 2
+    },
+    {
+      "id": "e3",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 560
+      },
+      "ms": 700,
+      "center": [
+        196,
+        94
+      ],
+      "zoom": 1.3333,
+      "ease": "부드럽게"
+    },
+    {
+      "id": "e4",
+      "effect": "이동",
+      "item": "tol",
+      "at": {
+        "ms": 0
+      },
+      "ms": 300,
+      "by": [
+        166,
+        0
+      ]
+    },
+    {
+      "id": "e5",
+      "effect": "잔상",
+      "item": "tol",
+      "at": {
+        "ms": 0
+      },
+      "ms": 500,
+      "count": 5,
+      "gap": 30,
+      "color": "#5fc9bf"
+    },
+    {
+      "id": "e6",
+      "effect": "동작",
+      "item": "tol",
+      "at": {
+        "ms": 300
+      },
+      "ms": 1700,
+      "animation": "꽂기"
+    },
+    {
+      "id": "e7",
+      "effect": "임팩트 프레임",
+      "item": "",
+      "at": {
+        "ms": 300
+      },
+      "ms": 50,
+      "colors": [
+        "#0b1020",
+        "#dff7f0"
+      ],
+      "threshold": 0.2
+    },
+    {
+      "id": "e8",
+      "effect": "임팩트 프레임",
+      "item": "",
+      "at": {
+        "ms": 350
+      },
+      "ms": 34,
+      "colors": [
+        "#ff8a6b",
+        "#0b1020"
+      ],
+      "threshold": 0.2
+    },
+    {
+      "id": "e9",
+      "effect": "히트스톱",
+      "item": "",
+      "at": {
+        "ms": 300
+      },
+      "ms": 260
+    },
+    {
+      "id": "e10",
+      "effect": "슬로 모션",
+      "item": "",
+      "at": {
+        "ms": 560
+      },
+      "ms": 500,
+      "rate": 0.35
+    },
+    {
+      "id": "e11",
+      "effect": "흔들림",
+      "item": "",
+      "at": {
+        "ms": 384
+      },
+      "ms": 600,
+      "power": 10,
+      "seed": 3
+    },
+    {
+      "id": "e12",
+      "effect": "파동",
+      "item": "",
+      "at": {
+        "ms": 560
+      },
+      "ms": 650,
+      "center": [
+        224,
+        98
+      ],
+      "radius": 190,
+      "width": 16,
+      "power": 9,
+      "color": "#8fe8d8",
+      "broken": 0.25
+    },
+    {
+      "id": "e13",
+      "effect": "파동",
+      "item": "",
+      "at": {
+        "ms": 680
+      },
+      "ms": 700,
+      "center": [
+        224,
+        98
+      ],
+      "radius": 150,
+      "width": 10,
+      "power": 5,
+      "color": "#ff8a6b",
+      "broken": 0.5
+    },
+    {
+      "id": "e14",
+      "effect": "스피드 라인",
+      "item": "",
+      "at": {
+        "ms": 384
+      },
+      "ms": 330,
+      "count": 26,
+      "length": 150,
+      "color": "#dff7f0",
+      "center": [
+        224,
+        98
+      ],
+      "inner": 58,
+      "seed": 9
+    },
+    {
+      "id": "e15",
+      "effect": "입자",
+      "item": "",
+      "at": {
+        "ms": 300
+      },
+      "ms": 30,
+      "count": 16,
+      "area": [
+        218,
+        92,
+        12,
+        12
+      ],
+      "life": 4000,
+      "speed": [
+        70,
+        230
+      ],
+      "angle": 200,
+      "spread": 170,
+      "gravity": 330,
+      "floor": 152,
+      "asset": "파편",
+      "behind": "tol",
+      "spin": 540,
+      "colors": [
+        "#a8763c"
+      ],
+      "seed": 11
+    },
+    {
+      "id": "e16",
+      "effect": "입자",
+      "item": "",
+      "at": {
+        "ms": 300
+      },
+      "ms": 40,
+      "count": 60,
+      "area": [
+        220,
+        94,
+        8,
+        8
+      ],
+      "life": 600,
+      "speed": [
+        80,
+        300
+      ],
+      "angle": 190,
+      "spread": 220,
+      "gravity": 120,
+      "colors": [
+        "#dff7f0",
+        "#8fe8d8",
+        "#ff8a6b"
+      ],
+      "seed": 12
+    },
+    {
+      "id": "e17",
+      "effect": "입자",
+      "item": "",
+      "at": {
+        "ms": 300
+      },
+      "ms": 20,
+      "count": 70,
+      "area": [
+        217,
+        91,
+        14,
+        14
+      ],
+      "life": 260,
+      "speed": [
+        10,
+        60
+      ],
+      "angle": 0,
+      "spread": 360,
+      "colors": [
+        "#ffffff"
+      ],
+      "size": 3,
+      "behind": "tol",
+      "seed": 14
+    },
+    {
+      "id": "e18",
+      "effect": "색 분리",
+      "item": "",
+      "at": {
+        "ms": 560
+      },
+      "ms": 200,
+      "amount": 2,
+      "fade": [
+        0,
+        180
+      ]
+    },
+    {
+      "id": "e19",
+      "effect": "블룸",
+      "item": "",
+      "at": {
+        "ms": 384
+      },
+      "ms": 1100,
+      "amount": 1.4,
+      "threshold": 0.72,
+      "fade": [
+        0,
+        900
+      ]
+    },
+    {
+      "id": "e20",
+      "effect": "동작",
+      "item": "back",
+      "at": {
+        "ms": 0
+      },
+      "ms": 300,
+      "animation": "돌기",
+      "speed": 2
+    },
+    {
+      "id": "e21",
+      "effect": "동작",
+      "item": "gear",
+      "at": {
+        "ms": 0
+      },
+      "ms": 300,
+      "animation": "돌기",
+      "speed": 2
+    },
+    {
+      "id": "e22",
+      "effect": "회전",
+      "item": "gear",
+      "at": {
+        "ms": 300
+      },
+      "ms": 1300,
+      "turn": 5,
+      "swing": 7
+    },
+    {
+      "id": "e23",
+      "effect": "흔들림",
+      "item": "",
+      "at": {
+        "ms": 1450
+      },
+      "ms": 500,
+      "power": 2.5,
+      "seed": 6
+    },
+    {
+      "id": "e24",
+      "effect": "입자",
+      "item": "",
+      "at": {
+        "ms": 1400
+      },
+      "ms": 500,
+      "count": 40,
+      "area": [
+        120,
+        0,
+        200,
+        6
+      ],
+      "life": 900,
+      "speed": [
+        10,
+        40
+      ],
+      "angle": 90,
+      "spread": 20,
+      "gravity": 260,
+      "colors": [
+        "#7f93a6",
+        "#5d7088"
+      ],
+      "size": 2,
+      "seed": 13
+    },
+    {
+      "id": "e25",
+      "effect": "비네트",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 2000,
+      "amount": 0.5
+    }
+  ],
+  "allowOverlap": [
+    [
+      "tol",
+      "bell"
+    ],
+    [
+      "tol",
+      "back"
+    ],
+    [
+      "tol",
+      "gear"
+    ],
+    [
+      "tol",
+      "body"
+    ],
+    [
+      "tol",
+      "arm"
+    ],
+    [
+      "bell",
+      "back"
+    ],
+    [
+      "bell",
+      "gear"
+    ],
+    [
+      "bell",
+      "body"
+    ],
+    [
+      "bell",
+      "arm"
+    ],
+    [
+      "back",
+      "gear"
+    ],
+    [
+      "back",
+      "body"
+    ],
+    [
+      "back",
+      "arm"
+    ],
+    [
+      "gear",
+      "body"
+    ],
+    [
+      "gear",
+      "arm"
+    ],
+    [
+      "body",
+      "arm"
+    ]
+  ]
+}

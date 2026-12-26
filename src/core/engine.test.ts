@@ -12,11 +12,12 @@ async function tempProject() {
   return dir
 }
 
-test('별도 프로세스에서 뽑은 같은 시각의 스틸은 바이트까지 같다', async () => {
+// 둘째 씬은 입자, 흔들림, 쉐이더를 모두 쓴다.
+test.each([['톨의-세-갈래-길', '02', '1.85'], ['종이-울리기-전에', '04', '0.45']])('별도 프로세스에서 뽑은 같은 시각의 스틸은 바이트까지 같다: %s', async (sample, scene, at) => {
   const cwd = await tempProject()
-  await cp('samples/톨의-세-갈래-길', cwd, { recursive: true })
+  await cp('samples/' + sample, cwd, { recursive: true })
   async function still() {
-    const args = [resolve('out/main/film.js'), 'still', '02', '--at', '1.85']
+    const args = [resolve('out/main/film.js'), 'still', scene, '--at', at]
     await promisify(execFile)(resolve('node_modules/.bin/electron'), args, { cwd, timeout: 8000 })
     const file = join(cwd, 'still.png')
     const png = await readFile(file)

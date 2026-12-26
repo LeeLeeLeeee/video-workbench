@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "c3478c52-569c-54b9-bc62-3fd849c25ae0",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "prop",
+  "name": "바닥",
+  "motions": {},
+  "files": {
+    "asset.json": "d4d664d6a661f33b08afec8e2cc29d35caad4a2058915ff122ae52778bb30a6d",
+    "prop.json": "a8195e0a6bbab3f3e2aebaae302dccf3eb8b7941b84449bcdb87760d303fa43e",
+    "prop.png": "cef6453a7906131308037c51f5b70152c2af6ea52a83b8480cfef616ad6f2f49"
+  },
+  "profile": null
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { checkScene, prepareAssets, type DrawAssets } from '../core/draw'
+import { toScene } from '../core/motion'
 import type { AgentTool, Edit, View } from '../preload/api'
 import type { BundleInfo, Comment, Issue, Item, Point, Scene, Transition } from '../shared/types'
 import { Bar } from './Bar'
@@ -172,7 +173,7 @@ function Editor({ view, assets, onOpen, onAssets }: { view: View; assets: DrawAs
       effects: [...scene.effects, { id: nextId(scene.effects.map((e) => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: Math.round(Math.min(ms, scene.ms - length)) }, ms: length }] }))
   }
   const addAsset = (name: string): void => {
-    add('asset', (id) => ({ ...scene, items: [...scene.items, { id, asset: name, animation: BASE_POSE, speed: 1, flip: false, scale: 1, foot: [160, 128] }] }))
+    add('asset', (id) => ({ ...scene, items: [...scene.items, { id, asset: name, animation: BASE_POSE, speed: 1, flip: false, scale: 1, foot: toScene(scene, ms, [160, 128]) }] }))
   }
 
   // ---------- 코멘트 ----------

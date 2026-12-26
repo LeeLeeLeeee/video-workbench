@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
 import { drawFrame, type DrawAssets } from '../core/draw'
+import { toScene, viewAt } from '../core/motion'
 import type { Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
 import { Frame } from './Compare'
 import { isAsset, isText, moveItem } from './model'
@@ -31,7 +32,10 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
     const { left, top } = area.current!.getBoundingClientRect()
     return [Math.round((e.clientX - left) / SCALE), Math.round((e.clientY - top) / SCALE)]
   }
-  const hit = (p: Point): string => boxes.findLast((b) => inside(b, p))?.id ?? ''
+  // 배경 겹은 다른 항목이 없는 자리에서만 고른다. 코멘트는 그런 자리에서 씬 전체에 붙는다.
+  const layer = (id: string): boolean => scene.items.some((i) => i.id === id && isAsset(i) && i.depth !== undefined)
+  const hit = (p: Point): string => (boxes.findLast((b) => inside(b, p) && !layer(b.id)) ?? (tool === '코멘트' ? undefined : boxes.findLast((b) => inside(b, p))))?.id ?? ''
+  const zoom = viewAt(scene, ms).k / 6
 
   const follow = (move: (p: Point) => void, end: () => void): void => {
     const onMove = (e: PointerEvent): void => move(point(e))
@@ -53,7 +57,7 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
       let end = start
       follow((p) => { end = straight(start, p); setLine([start, end]) }, () => {
         setLine(null)
-        if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= 4) onLine([start, end])
+        if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= 4) onLine([toScene(scene, ms, start), toScene(scene, ms, end)])
       })
       return
     }
@@ -66,7 +70,8 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
     if (!id || tool === '코멘트' || locked) return
     let moved: Scene | null = null
     follow((p) => {
-      const [dx, dy] = [p[0] - start[0], p[1] - start[1]]
+      const by = isText(scene.items.find((i) => i.id === id)!) ? 1 : zoom
+      const [dx, dy] = [Math.round((p[0] - start[0]) / by), Math.round((p[1] - start[1]) / by)]
       moved = dx || dy ? moveItem(scene, id, dx, dy) : null
       onChange(moved)
     }, () => { if (moved) onMove(moved) })

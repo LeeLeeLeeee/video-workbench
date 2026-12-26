@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "15d18456-519a-5856-a4de-6c18ee5dff81",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "character",
+  "name": "톱니 조각",
+  "motions": {
+    "기준그림": {
+      "motionId": "395340f6-0295-56c8-bc41-d61be6f5b394",
+      "cutIds": [
+        "c-1",
+        "c-2",
+        "c-3",
+        "c-4"
+      ]
+    }
+  },
+  "files": {
+    "asset.json": "152d3be106091dbe823bbd63fad63c561886f934a62503829f2ec461432192f5",
+    "기준그림.png": "06e5d5d511ef782d61ff30121e30fad861301c51732cf3dbbf1db4621ef1a274"
+  },
+  "profile": null
+}

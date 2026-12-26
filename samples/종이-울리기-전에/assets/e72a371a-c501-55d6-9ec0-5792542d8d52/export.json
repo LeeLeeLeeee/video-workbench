@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "e72a371a-c501-55d6-9ec0-5792542d8d52",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "prop",
+  "name": "종지기 몸",
+  "motions": {},
+  "files": {
+    "asset.json": "d4d664d6a661f33b08afec8e2cc29d35caad4a2058915ff122ae52778bb30a6d",
+    "prop.json": "1ff8f226710d7f212db9317ea25f7ca2f79c76757edf84f67d7864ae68839999",
+    "prop.png": "33b96c5653906fd35ca9c54b4399ef06ef024233b7c883a83e4d94aab2a42f06"
+  },
+  "profile": null
+}

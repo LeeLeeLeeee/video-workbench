@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "ea89f00e-2db5-5ddc-9fba-1bd01b8d2c7d",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "prop",
+  "name": "기둥",
+  "motions": {},
+  "files": {
+    "asset.json": "d4d664d6a661f33b08afec8e2cc29d35caad4a2058915ff122ae52778bb30a6d",
+    "prop.json": "34dc69499abfb031c807e11e7d77091c564bad7be10a3d8487c52eaf0932b4c8",
+    "prop.png": "22d38d413b61c578e0d99552023844ed8df470f9c9023aef5fa8caaf92f72e97"
+  },
+  "profile": null
+}

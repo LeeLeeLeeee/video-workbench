@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "kind": "character",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "frameCount": 4,
+      "durations": [
+        100,
+        100,
+        100,
+        100
+      ],
+      "loop": true,
+      "anchor": {
+        "x": 12,
+        "y": 12
+      }
+    }
+  }
+}

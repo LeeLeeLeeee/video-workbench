@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "kind": "character",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 75,
+      "frameHeight": 75,
+      "frameCount": 1,
+      "durations": [
+        100
+      ],
+      "loop": true,
+      "anchor": {
+        "x": 36,
+        "y": 36
+      }
+    },
+    "돌기": {
+      "frameWidth": 75,
+      "frameHeight": 75,
+      "frameCount": 36,
+      "durations": [
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "loop": true,
+      "anchor": {
+        "x": 36,
+        "y": 36
+      }
+    }
+  }
+}

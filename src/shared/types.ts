@@ -19,20 +19,69 @@ export type AssetItem = Base & {
   foot: Point
   // Play the selected motion in this interval, otherwise show the base pose.
   play?: [number, number]
+  // Background layer. 0 stays with the camera, 1 is the floor the characters stand on, above 1 is nearer.
+  // Layers are left out of the overlap and off-screen checks.
+  depth?: number
+  // Repeat sideways without end.
+  tile?: boolean
 }
 export type TextItem = Base & { text: string; center: Point; size: number; color?: string }
 export type LineItem = Base & { line: Point[]; color: string }
 export type Item = AssetItem | TextItem | LineItem
-export type Effect = {
-  id: string
-  item: string
-  at: { ms: number }
-  ms: number
-} & (
+export type Ease = '가속' | '감속' | '부드럽게'
+type EffectBase = { id: string; at: { ms: number }; ms: number }
+// Runs on one item. Slowed by 히트스톱 and 슬로 모션.
+export type ItemEffect = EffectBase & { item: string } & (
   | { effect: '리빌' | '디더 디졸브' | '라인 드로잉' }
-  | { effect: '이동'; by: Point }
+  | { effect: '이동'; by: Point; ease?: Ease }
   | { effect: '딤'; amount: number }
+  // Degrees, clockwise around the foot point. swing sways that many times and settles.
+  | { effect: '회전'; turn: number; ease?: Ease; swing?: number }
+  | { effect: '동작'; animation: string; speed?: number }
+  // Ghosts of where the item was gap ms ago, 2 gap ms ago and so on.
+  | { effect: '잔상'; count: number; gap: number; color: string }
 )
+// A value that holds for the whole effect. fade is [ms to rise, ms to fall].
+type Level = { amount: number; fade?: [number, number] }
+// Runs on the whole picture, so item is ''. Positions are scene coordinates.
+export type ScreenEffect = EffectBase & { item: '' } & (
+  | { effect: '카메라'; center?: Point; follow?: string; zoom?: number; ease?: Ease }
+  | { effect: '흔들림'; power: number; seed?: number }
+  | { effect: '히트스톱' }
+  | { effect: '슬로 모션'; rate: number }
+  | { effect: '스피드 라인'; count: number; length: number; color: string; angle?: number; center?: Point; inner?: number; behind?: string; seed?: number }
+  | Particles
+  | { effect: '파동'; center: Point; radius: number; width: number; power: number; rings?: number; squash?: number; color?: string; broken?: number }
+  | { effect: '색 분리'; angle?: number } & Level
+  | { effect: '방향 블러'; angle?: number } & Level
+  | { effect: '블룸'; threshold: number } & Level
+  | { effect: '비네트' } & Level
+  // keep: hues that stay in color.
+  | { effect: '색 빼기'; keep?: string[] } & Level
+  | { effect: '빛줄기'; center: Point; angle: number; width: number; length: number; color: string } & Level
+  | { effect: '임팩트 프레임'; colors: [string, string]; threshold?: number }
+)
+export type Particles = {
+  effect: '입자'
+  count: number
+  area: [number, number, number, number]
+  life: number
+  speed: [number, number]
+  angle: number
+  spread: number
+  colors: string[]
+  size?: number
+  gravity?: number
+  floor?: number
+  to?: Point
+  asset?: string
+  spin?: number
+  full?: boolean
+  depth?: number
+  behind?: string
+  seed?: number
+}
+export type Effect = ItemEffect | ScreenEffect
 export interface Scene {
   id: string
   title: string
@@ -40,6 +89,7 @@ export interface Scene {
   items: Item[]
   effects: Effect[]
   allowOverlap?: [string, string][]
+  // An asset name or a #rrggbb color.
   background?: string
 }
 export interface Comment {

@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "886ba851-9ccd-563d-b078-406bbab3e099",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "prop",
+  "name": "종",
+  "motions": {},
+  "files": {
+    "asset.json": "d4d664d6a661f33b08afec8e2cc29d35caad4a2058915ff122ae52778bb30a6d",
+    "prop.json": "49d39a222418d4f3238254360e0b3d6312a1433ca21391b76a3950f9681f1acf",
+    "prop.png": "098cc6debe578667c88edadcd918bdf78234c7dbb8292cf04aece7d126c678fd"
+  },
+  "profile": null
+}

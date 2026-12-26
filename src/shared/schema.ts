@@ -11,16 +11,49 @@ const item = z.union([
   z.strictObject({
     ...base, asset: name, animation: name, speed: z.number().positive(),
     flip: z.boolean(), scale: z.int().positive(), foot: point,
-    play: z.tuple([ms, ms]).refine(([a, b]) => a < b).optional()
+    play: z.tuple([ms, ms]).refine(([a, b]) => a < b).optional(),
+    depth: z.number().min(0).max(4).optional(), tile: z.boolean().optional()
   }),
   z.strictObject({ ...base, text: name, center: point, size: z.int().positive(), color: color.optional() }),
   z.strictObject({ ...base, line: z.array(point).min(2), color })
 ])
 const effectBase = { id, item: id, at: z.strictObject({ ms }), ms: z.int().positive() }
+const screenBase = { ...effectBase, item: z.literal('') }
+const ease = z.enum(['가속', '감속', '부드럽게']).optional()
+const angle = z.number()
+const seed = z.int().optional()
+const share = z.number().min(0).max(1)
+const count = z.int().positive()
+const size = z.number().positive()
+const level = { amount: z.number().nonnegative(), fade: z.tuple([ms, ms]).optional() }
+const shareLevel = { ...level, amount: share }
 const effect = z.discriminatedUnion('effect', [
   z.strictObject({ ...effectBase, effect: z.enum(['리빌', '디더 디졸브', '라인 드로잉']) }),
-  z.strictObject({ ...effectBase, effect: z.literal('이동'), by: point }),
-  z.strictObject({ ...effectBase, effect: z.literal('딤'), amount: z.number().min(0).max(1) })
+  z.strictObject({ ...effectBase, effect: z.literal('이동'), by: point, ease }),
+  z.strictObject({ ...effectBase, effect: z.literal('딤'), amount: share }),
+  z.strictObject({ ...effectBase, effect: z.literal('회전'), turn: angle, ease, swing: size.optional() }),
+  z.strictObject({ ...effectBase, effect: z.literal('동작'), animation: name, speed: size.optional() }),
+  z.strictObject({ ...effectBase, effect: z.literal('잔상'), count: count.max(12), gap: count, color }),
+  // 0 ms cuts straight to the new framing.
+  z.strictObject({ ...screenBase, effect: z.literal('카메라'), ms, center: point.optional(), follow: id.optional(), zoom: z.number().min(0.5).max(6).optional(), ease }),
+  z.strictObject({ ...screenBase, effect: z.literal('흔들림'), power: size, seed }),
+  z.strictObject({ ...screenBase, effect: z.literal('히트스톱') }),
+  z.strictObject({ ...screenBase, effect: z.literal('슬로 모션'), rate: share }),
+  z.strictObject({ ...screenBase, effect: z.literal('스피드 라인'), count: count.max(200), length: size, color,
+    angle: angle.optional(), center: point.optional(), inner: size.optional(), behind: id.optional(), seed }),
+  z.strictObject({ ...screenBase, effect: z.literal('입자'), count: count.max(400), area: z.tuple([z.int(), z.int(), ms, ms]),
+    life: count, speed: z.tuple([z.number(), z.number()]), angle, spread: angle, colors: z.array(color).min(1), size: count.optional(),
+    gravity: z.number().optional(), floor: z.int().optional(), to: point.optional(), asset: name.optional(), spin: angle.optional(),
+    full: z.boolean().optional(), depth: z.number().min(0).max(4).optional(), behind: id.optional(), seed }),
+  z.strictObject({ ...screenBase, effect: z.literal('파동'), center: point, radius: size, width: size, power: z.number(),
+    rings: count.max(6).optional(), squash: size.max(1).optional(), color: color.optional(), broken: share.optional() }),
+  z.strictObject({ ...screenBase, effect: z.literal('색 분리'), ...level, angle: angle.optional() }),
+  z.strictObject({ ...screenBase, effect: z.literal('방향 블러'), ...level, angle: angle.optional() }),
+  z.strictObject({ ...screenBase, effect: z.literal('블룸'), ...level, threshold: share }),
+  z.strictObject({ ...screenBase, effect: z.literal('비네트'), ...shareLevel }),
+  z.strictObject({ ...screenBase, effect: z.literal('색 빼기'), ...shareLevel, keep: z.array(color).max(2).optional() }),
+  z.strictObject({ ...screenBase, effect: z.literal('빛줄기'), ...shareLevel, center: point, angle, width: size, length: size, color }),
+  z.strictObject({ ...screenBase, effect: z.literal('임팩트 프레임'), colors: z.tuple([color, color]), threshold: share.optional() })
 ])
 const unique = (rows: { id: string }[]) => new Set(rows.map(row => row.id)).size === rows.length
 
@@ -31,10 +64,17 @@ export const sceneSchema: z.ZodType<Scene> = z.strictObject({
   allowOverlap: z.array(z.tuple([id, id])).optional(),
   background: name.optional()
 }).superRefine((scene, ctx) => {
+  const known = (ref?: string) => ref === undefined || scene.items.some(i => i.id === ref)
   for (const e of scene.effects) {
+    if (e.item === '') {
+      if (('follow' in e && !known(e.follow)) || ('behind' in e && !known(e.behind))) {
+        ctx.addIssue({ code: 'custom', message: e.id + ' 이펙트가 가리키는 항목이 없습니다.' })
+      }
+      continue
+    }
     const target = scene.items.find(i => i.id === e.item)
     if (!target || (e.effect === '라인 드로잉' && !('line' in target)) ||
-      ((e.effect === '리빌' || e.effect === '디더 디졸브') && !('asset' in target))) {
+      (['리빌', '디더 디졸브', '회전', '동작', '잔상'].includes(e.effect) && !('asset' in target))) {
       ctx.addIssue({ code: 'custom', message: e.id + ' 이펙트의 대상을 확인하세요.' })
     }
   }

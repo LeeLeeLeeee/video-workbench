@@ -1,0 +1,33 @@
+{
+  "title": "종이 울리기 전에",
+  "width": 320,
+  "height": 180,
+  "fps": 60,
+  "scenes": [
+    {
+      "id": "still",
+      "file": "01-still.json",
+      "transition": "컷"
+    },
+    {
+      "id": "charge",
+      "file": "02-charge.json",
+      "transition": "컷"
+    },
+    {
+      "id": "dash",
+      "file": "03-dash.json",
+      "transition": "컷"
+    },
+    {
+      "id": "hit",
+      "file": "04-hit.json",
+      "transition": "컷"
+    },
+    {
+      "id": "after",
+      "file": "05-after.json",
+      "transition": "페이드"
+    }
+  ]
+}

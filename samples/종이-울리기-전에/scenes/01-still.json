@@ -1,0 +1,304 @@
+{
+  "id": "still",
+  "title": "정적",
+  "ms": 3000,
+  "background": "#0b1020",
+  "items": [
+    {
+      "id": "wall",
+      "asset": "먼 벽",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        199
+      ],
+      "depth": 0.35,
+      "tile": true
+    },
+    {
+      "id": "pillar",
+      "asset": "기둥",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        204
+      ],
+      "depth": 0.7,
+      "tile": true
+    },
+    {
+      "id": "floor",
+      "asset": "바닥",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        200
+      ],
+      "depth": 1,
+      "tile": true
+    },
+    {
+      "id": "bell",
+      "asset": "종",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        122,
+        8
+      ]
+    },
+    {
+      "id": "back",
+      "asset": "종지기 뒤",
+      "animation": "돌기",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        232,
+        152
+      ]
+    },
+    {
+      "id": "gear",
+      "asset": "종지기 톱니",
+      "animation": "돌기",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        224,
+        98
+      ]
+    },
+    {
+      "id": "body",
+      "asset": "종지기 몸",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        232,
+        152
+      ]
+    },
+    {
+      "id": "arm",
+      "asset": "종지기 팔",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        240,
+        42
+      ]
+    },
+    {
+      "id": "tol",
+      "asset": "톨",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        44,
+        152
+      ]
+    },
+    {
+      "id": "rail",
+      "asset": "난간",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        214
+      ],
+      "depth": 1.6,
+      "tile": true
+    }
+  ],
+  "effects": [
+    {
+      "id": "e1",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 0,
+      "center": [
+        152,
+        92
+      ],
+      "zoom": 0.8333
+    },
+    {
+      "id": "e2",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 3000,
+      "center": [
+        182,
+        92
+      ],
+      "ease": "부드럽게"
+    },
+    {
+      "id": "e3",
+      "effect": "빛줄기",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 3000,
+      "center": [
+        20,
+        -20
+      ],
+      "angle": 62,
+      "width": 22,
+      "length": 230,
+      "color": "#7fb7c4",
+      "amount": 0.4
+    },
+    {
+      "id": "e4",
+      "effect": "빛줄기",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 3000,
+      "center": [
+        84,
+        -20
+      ],
+      "angle": 62,
+      "width": 14,
+      "length": 230,
+      "color": "#7fb7c4",
+      "amount": 0.4
+    },
+    {
+      "id": "e5",
+      "effect": "입자",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 3000,
+      "count": 36,
+      "area": [
+        -60,
+        10,
+        480,
+        150
+      ],
+      "life": 4000,
+      "speed": [
+        2,
+        8
+      ],
+      "angle": -60,
+      "spread": 140,
+      "colors": [
+        "#5d7088",
+        "#7f93a6",
+        "#a9b8bd"
+      ],
+      "full": true,
+      "seed": 4
+    },
+    {
+      "id": "e6",
+      "effect": "비네트",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 3000,
+      "amount": 0.55
+    }
+  ],
+  "allowOverlap": [
+    [
+      "tol",
+      "bell"
+    ],
+    [
+      "tol",
+      "back"
+    ],
+    [
+      "tol",
+      "gear"
+    ],
+    [
+      "tol",
+      "body"
+    ],
+    [
+      "tol",
+      "arm"
+    ],
+    [
+      "bell",
+      "back"
+    ],
+    [
+      "bell",
+      "gear"
+    ],
+    [
+      "bell",
+      "body"
+    ],
+    [
+      "bell",
+      "arm"
+    ],
+    [
+      "back",
+      "gear"
+    ],
+    [
+      "back",
+      "body"
+    ],
+    [
+      "back",
+      "arm"
+    ],
+    [
+      "gear",
+      "body"
+    ],
+    [
+      "gear",
+      "arm"
+    ],
+    [
+      "body",
+      "arm"
+    ]
+  ]
+}

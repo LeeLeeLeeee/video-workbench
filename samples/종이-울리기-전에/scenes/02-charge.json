@@ -1,0 +1,262 @@
+{
+  "id": "charge",
+  "title": "모으기",
+  "ms": 3000,
+  "background": "#0b1020",
+  "items": [
+    {
+      "id": "wall",
+      "asset": "먼 벽",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        199
+      ],
+      "depth": 0.35,
+      "tile": true
+    },
+    {
+      "id": "pillar",
+      "asset": "기둥",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        204
+      ],
+      "depth": 0.7,
+      "tile": true
+    },
+    {
+      "id": "floor",
+      "asset": "바닥",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        200
+      ],
+      "depth": 1,
+      "tile": true
+    },
+    {
+      "id": "puddle",
+      "asset": "물웅덩이",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        166,
+        159
+      ]
+    },
+    {
+      "id": "tol",
+      "asset": "톨",
+      "animation": "듣기",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        148,
+        155
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "id": "e1",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 0,
+      "center": [
+        150,
+        112
+      ],
+      "zoom": 1.5
+    },
+    {
+      "id": "e2",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 2500,
+      "center": [
+        156,
+        126
+      ],
+      "zoom": 2.3333,
+      "ease": "부드럽게"
+    },
+    {
+      "id": "e3",
+      "effect": "파동",
+      "item": "",
+      "at": {
+        "ms": 250
+      },
+      "ms": 1500,
+      "center": [
+        166,
+        161
+      ],
+      "radius": 62,
+      "width": 9,
+      "power": 2,
+      "rings": 3,
+      "squash": 0.17,
+      "color": "#8fe8d8"
+    },
+    {
+      "id": "e4",
+      "effect": "파동",
+      "item": "",
+      "at": {
+        "ms": 1050
+      },
+      "ms": 1500,
+      "center": [
+        166,
+        161
+      ],
+      "radius": 62,
+      "width": 9,
+      "power": 2,
+      "rings": 3,
+      "squash": 0.17,
+      "color": "#8fe8d8"
+    },
+    {
+      "id": "e5",
+      "effect": "파동",
+      "item": "",
+      "at": {
+        "ms": 1850
+      },
+      "ms": 1500,
+      "center": [
+        166,
+        161
+      ],
+      "radius": 62,
+      "width": 9,
+      "power": 2,
+      "rings": 3,
+      "squash": 0.17,
+      "color": "#8fe8d8"
+    },
+    {
+      "id": "e6",
+      "effect": "색 빼기",
+      "item": "",
+      "at": {
+        "ms": 700
+      },
+      "ms": 2300,
+      "amount": 0.85,
+      "keep": [
+        "#8fe8d8"
+      ],
+      "fade": [
+        1200,
+        0
+      ]
+    },
+    {
+      "id": "e7",
+      "effect": "입자",
+      "item": "",
+      "at": {
+        "ms": 900
+      },
+      "ms": 1400,
+      "count": 110,
+      "area": [
+        66,
+        70,
+        190,
+        90
+      ],
+      "life": 900,
+      "speed": [
+        4,
+        16
+      ],
+      "angle": -90,
+      "spread": 180,
+      "colors": [
+        "#8fe8d8",
+        "#dff7f0"
+      ],
+      "to": [
+        164,
+        150
+      ],
+      "seed": 7
+    },
+    {
+      "id": "e8",
+      "effect": "블룸",
+      "item": "",
+      "at": {
+        "ms": 900
+      },
+      "ms": 2100,
+      "amount": 0.7,
+      "threshold": 0.75,
+      "fade": [
+        900,
+        0
+      ]
+    },
+    {
+      "id": "e9",
+      "effect": "동작",
+      "item": "tol",
+      "at": {
+        "ms": 2350
+      },
+      "ms": 650,
+      "animation": "웅크림"
+    },
+    {
+      "id": "e10",
+      "effect": "흔들림",
+      "item": "",
+      "at": {
+        "ms": 2350
+      },
+      "ms": 250,
+      "power": 1.5
+    },
+    {
+      "id": "e11",
+      "effect": "비네트",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 3000,
+      "amount": 0.65
+    }
+  ],
+  "allowOverlap": [
+    [
+      "tol",
+      "puddle"
+    ]
+  ]
+}

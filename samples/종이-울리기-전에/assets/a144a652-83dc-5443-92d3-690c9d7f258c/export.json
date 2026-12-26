@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "a144a652-83dc-5443-92d3-690c9d7f258c",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "prop",
+  "name": "먼 벽",
+  "motions": {},
+  "files": {
+    "asset.json": "d4d664d6a661f33b08afec8e2cc29d35caad4a2058915ff122ae52778bb30a6d",
+    "prop.json": "34dc69499abfb031c807e11e7d77091c564bad7be10a3d8487c52eaf0932b4c8",
+    "prop.png": "bfa1e7f762c39d826e0c465eaff6ef6ac343917dbc7cb0bbb6c7ec8afd8d25e7"
+  },
+  "profile": null
+}

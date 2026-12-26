@@ -1,0 +1,106 @@
+// Where things are at a given time. Pure numbers, no canvas. The same scene and time always give the same answer.
+import type { Ease, Effect, Item, Point, Scene, ScreenEffect } from '../shared/types'
+
+export const clamp = (v: number) => Math.max(0, Math.min(1, v))
+export const smooth = (v: number) => v * v * (3 - 2 * v)
+export const rad = (deg: number) => deg * Math.PI / 180
+
+export function curve(t: number, ease?: Ease) {
+  if (ease === '가속') return t * t * t
+  if (ease === '감속') return 1 - (1 - t) ** 3
+  return ease === '부드럽게' ? smooth(t) : t
+}
+
+// Fixed noise in 0..1 for a seed and two counters.
+export function noise(seed: number, a: number, b = 0) {
+  let h = Math.imul(seed + 0x9e3779b9, 0x85ebca6b) ^ Math.imul(a + 1, 0xc2b2ae35) ^ Math.imul(b + 1, 0x27d4eb2f)
+  h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d)
+  h = Math.imul(h ^ h >>> 12, 0x297a2d39)
+  return ((h ^ h >>> 15) >>> 0) / 2 ** 32
+}
+
+export function screen<K extends ScreenEffect['effect']>(scene: Scene, kind: K) {
+  return scene.effects.filter((e): e is Extract<ScreenEffect, { effect: K }> => e.effect === kind)
+}
+
+// Playback time that passed for items since `from`, with 히트스톱 and 슬로 모션 taken out.
+// Items that start later are not pushed back. Only what is already under way takes longer.
+export function elapsed(scene: Scene, from: number, ms: number) {
+  if (ms <= from) return ms - from
+  const slow = scene.effects.filter(e => (e.effect === '히트스톱' || e.effect === '슬로 모션') && e.at.ms < ms && e.at.ms + e.ms > from)
+  if (!slow.length) return ms - from
+  const cuts = [from, ms, ...slow.flatMap(e => [e.at.ms, e.at.ms + e.ms])].filter(t => t >= from && t <= ms).sort((a, b) => a - b)
+  let sum = 0
+  for (let i = 1; i < cuts.length; i++) {
+    const rates = slow.filter(e => e.at.ms <= cuts[i - 1] && e.at.ms + e.ms >= cuts[i]).map(e => e.effect === '슬로 모션' ? e.rate : 0)
+    sum += (cuts[i] - cuts[i - 1]) * Math.min(1, ...rates)
+  }
+  return sum
+}
+
+export const progress = (scene: Scene, e: Effect, ms: number) => clamp(elapsed(scene, e.at.ms, ms) / e.ms)
+
+export function shift(scene: Scene, id: string, ms: number): Point {
+  let dx = 0, dy = 0
+  for (const e of scene.effects) {
+    if (e.effect !== '이동' || e.item !== id) continue
+    const t = curve(progress(scene, e, ms), e.ease)
+    dx += Math.round(t * e.by[0])
+    dy += Math.round(t * e.by[1])
+  }
+  return [dx, dy]
+}
+
+function home(item: Item): Point {
+  if ('asset' in item) return item.foot
+  return 'text' in item ? item.center : item.line[0]
+}
+
+export interface View { x: number; y: number; k: number; w: number; h: number }
+// The part of the scene on screen. One scene pixel covers k output pixels and k is whole, so pixels never blur or vary in size.
+export function viewAt(scene: Scene, ms: number): View {
+  let x = 160, y = 90, zoom = 1
+  for (const e of screen(scene, '카메라').sort((a, b) => a.at.ms - b.at.ms)) {
+    if (ms < e.at.ms) break
+    const t = e.ms ? curve(clamp((ms - e.at.ms) / e.ms), e.ease) : 1
+    const item = scene.items.find(i => i.id === e.follow)
+    let [cx, cy] = e.center ?? (item ? [0, 0] : [x, y])
+    if (item) {
+      const [hx, hy] = home(item), [dx, dy] = shift(scene, item.id, ms)
+      cx += hx + dx
+      cy += hy + dy
+    }
+    x += (cx - x) * t
+    y += (cy - y) * t
+    zoom *= ((e.zoom ?? zoom) / zoom) ** t
+  }
+  for (const e of screen(scene, '흔들림')) {
+    const t = (ms - e.at.ms) / e.ms
+    if (t < 0 || t >= 1) continue
+    // A new direction every two frames, dying away.
+    const n = Math.floor((ms - e.at.ms) * 60 / 1000 / 2 + 1e-6)
+    const power = e.power * (1 - t) ** 2, seed = e.seed ?? 1
+    const a = Math.PI * 2 * noise(seed, n)
+    x += Math.cos(a) * power
+    y += Math.sin(a) * power
+  }
+  const k = Math.max(1, Math.round(6 * zoom))
+  return { x, y, k, w: Math.ceil(1920 / k), h: Math.ceil(1080 / k) }
+}
+
+// Scene coordinates of the view's top left corner for a layer at this depth.
+export const corner = (v: View, depth = 1): Point =>
+  [Math.round((v.x - 160) * depth + 160 - v.w / 2), Math.round((v.y - 90) * depth + 90 - v.h / 2)]
+
+// Screen point (320x180) to scene coordinates and back.
+export function toScene(scene: Scene, ms: number, [x, y]: Point): Point {
+  const v = viewAt(scene, ms), [ox, oy] = corner(v)
+  return [Math.round(x * 6 / v.k) + ox, Math.round(y * 6 / v.k) + oy]
+}
+
+export function levelAt(e: { at: { ms: number }; ms: number; amount: number; fade?: [number, number] }, ms: number) {
+  const t = ms - e.at.ms
+  if (t < 0 || t >= e.ms) return 0
+  const [rise, fall] = e.fade ?? [0, 0]
+  return e.amount * smooth(Math.min(1, rise ? t / rise : 1, fall ? (e.ms - t) / fall : 1))
+}

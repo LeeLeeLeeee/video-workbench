@@ -1,5 +1,5 @@
 // 씬 값을 계산하는 함수. 화면과 파일을 모른다.
-import type { AssetItem, Effect, Item, LineItem, Point, Scene, TextItem, Video } from '../shared/types'
+import type { AssetItem, Effect, Item, ItemEffect, LineItem, Point, Scene, TextItem, Video } from '../shared/types'
 
 export const BASE_POSE = '기준그림'
 export const isAsset = (item: Item): item is AssetItem => 'asset' in item
@@ -35,7 +35,11 @@ export const moveItem = (scene: Scene, id: string, dx: number, dy: number): Scen
 
 export function removeItem(scene: Scene, id: string): Scene {
   const allowOverlap = scene.allowOverlap?.filter((pair) => !pair.includes(id))
-  return { ...scene, items: scene.items.filter((i) => i.id !== id), effects: scene.effects.filter((e) => e.item !== id), ...(allowOverlap && { allowOverlap }) }
+  return { ...scene, items: scene.items.filter((i) => i.id !== id), effects: scene.effects.filter((e) => e.item !== id && !('follow' in e && e.follow === id)).map((e): Effect => {
+    if (!('behind' in e) || e.behind !== id) return e
+    const { behind: _behind, ...rest } = e
+    return rest
+  }), ...(allowOverlap && { allowOverlap }) }
 }
 
 /** 뒤에 있는 항목이 위에 그려진다. */
@@ -68,7 +72,7 @@ export function setLength(scene: Scene, ms: number): Scene {
     const { play: _play, ...still } = cut
     return still
   })
-  const effects = scene.effects.filter((e) => e.at.ms < ms && items.some((i) => i.id === e.item)).map((e) => ({ ...e, ms: Math.min(e.ms, ms - e.at.ms) }))
+  const effects = scene.effects.filter((e) => e.at.ms < ms && (!e.item || items.some((i) => i.id === e.item))).map((e) => ({ ...e, ms: Math.min(e.ms, ms - e.at.ms) }))
   return { ...scene, ms, items, effects }
 }
 
@@ -91,8 +95,14 @@ export function mergeScenes(a: Scene, b: Scene): Scene {
   const effects = [...a.effects, ...b.effects.map((e): Effect => {
     const id = effectIds.has(e.id) ? nextId(effectIds, e.id) : e.id
     effectIds.add(id)
-    return { ...e, id, item: rename.get(e.item)!, at: { ms: e.at.ms + a.ms } }
+    const at = { ms: e.at.ms + a.ms }
+    if (e.item !== '') return { ...e as ItemEffect, id, item: rename.get(e.item)!, at }
+    return { ...e, id, at, ...('follow' in e && e.follow && { follow: rename.get(e.follow) }), ...('behind' in e && e.behind && { behind: rename.get(e.behind) }) } as Effect
   })]
+  // 앞 씬의 카메라가 뒤 씬까지 이어지지 않게 처음 구도로 되돌린다.
+  if (a.effects.some((e) => e.effect === '카메라')) {
+    effects.splice(a.effects.length, 0, { id: nextId(effects.map((e) => e.id), 'camera'), effect: '카메라', item: '', at: { ms: a.ms }, ms: 0, center: [160, 90], zoom: 1 })
+  }
   const allowOverlap = [...a.allowOverlap ?? [], ...(b.allowOverlap ?? []).map(([x, y]): [string, string] => [rename.get(x) ?? x, rename.get(y) ?? y])]
   return { ...a, ms: a.ms + b.ms, items, effects, ...(allowOverlap.length > 0 && { allowOverlap }) }
 }
@@ -115,13 +125,25 @@ export function commentRange(scene: Scene, id: string, ms: number): [number, num
   const spans = scene.effects.filter((e) => e.item === id).map((e): [number, number] => [e.at.ms, Math.min(e.at.ms + e.ms, scene.ms)])
   const item = scene.items.find((i) => i.id === id)
   if (item && isAsset(item) && item.play) spans.push([item.play[0], Math.min(item.play[1], scene.ms)])
-  return spans.sort((a, b) => gap(a) - gap(b))[0] ?? [0, scene.ms]
+  return spans.sort((a, b) => gap(a) - gap(b) || (a[1] - a[0]) - (b[1] - b[0]))[0] ?? [0, scene.ms]
 }
 
 export interface Change { item: string; text: string; before?: [number, number]; after?: [number, number]; label: string }
 
 const span = (e: Effect | undefined): [number, number] | undefined => e && [e.at.ms, e.at.ms + e.ms]
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+const FIELDS: Record<string, string> = {
+  power: '세기', amount: '양', count: '개수', zoom: '배율', rate: '빠르기', radius: '반지름', width: '두께', length: '길이', angle: '각도', turn: '각도', gap: '간격', life: '남는 시간', color: '색'
+}
+/** 값이 하나 바뀌었으면 앞뒤 값을, 여럿이면 바뀌었다고만 적는다. */
+function fieldChange(a: Effect, b: Effect): string {
+  const [was, now] = [a, b].map((e) => new Map<string, unknown>(Object.entries(e)))
+  const keys = [...new Set([...was!.keys(), ...now!.keys()])].filter((key) => !same(was!.get(key), now!.get(key)))
+  const [key] = keys
+  if (keys.length !== 1 || !key || !FIELDS[key]) return '값 바뀜'
+  return `${FIELDS[key]}  ${String(was!.get(key) ?? '없음')} → ${String(now!.get(key) ?? '없음')}`
+}
 
 /** 두 버전에서 다른 것. 버전 비교의 머리글과 클립에 쓴다. */
 export function changes(before: Scene, after: Scene): Change[] {
@@ -132,9 +154,9 @@ export function changes(before: Scene, after: Scene): Change[] {
     const b = after.effects.find((e) => e.id === id)
     if (same(a, b)) continue
     const e = (b ?? a)!
-    const label = `${name(e.item)} ${e.effect}`
+    const label = e.item ? `${name(e.item)} ${e.effect}` : e.effect
     const text = !a ? `${label} 추가` : !b ? `${label} 삭제` : a.at.ms !== b.at.ms ? `${label}  ${seconds(a.at.ms)} → ${seconds(b.at.ms)}초`
-      : a.ms !== b.ms ? `${label} 길이  ${seconds(a.ms)} → ${seconds(b.ms)}초` : `${label} 값`
+      : a.ms !== b.ms ? `${label} 길이  ${seconds(a.ms)} → ${seconds(b.ms)}초` : `${label} ${fieldChange(a, b)}`
     out.push({ item: e.item, text, label, before: span(a), after: span(b) })
   }
   for (const id of new Set([...before.items, ...after.items].map((i) => i.id))) {

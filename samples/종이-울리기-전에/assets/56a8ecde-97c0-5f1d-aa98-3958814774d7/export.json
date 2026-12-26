@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "56a8ecde-97c0-5f1d-aa98-3958814774d7",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "prop",
+  "name": "물웅덩이",
+  "motions": {},
+  "files": {
+    "asset.json": "d4d664d6a661f33b08afec8e2cc29d35caad4a2058915ff122ae52778bb30a6d",
+    "prop.json": "741dc9261e1412721dda7935dedcdbbbca78fb9f3fb668ccefdac27917b4028f",
+    "prop.png": "2d5bbf04d498bd82740acb858d828e185bd75ce74c529482c1c6f43b43510c5c"
+  },
+  "profile": null
+}

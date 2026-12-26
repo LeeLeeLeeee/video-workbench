@@ -1,0 +1,294 @@
+{
+  "id": "dash",
+  "title": "돌진",
+  "ms": 1700,
+  "background": "#0b1020",
+  "items": [
+    {
+      "id": "wall",
+      "asset": "먼 벽",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        199
+      ],
+      "depth": 0.35,
+      "tile": true
+    },
+    {
+      "id": "pillar",
+      "asset": "기둥",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        204
+      ],
+      "depth": 0.7,
+      "tile": true
+    },
+    {
+      "id": "floor",
+      "asset": "바닥",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        200
+      ],
+      "depth": 1,
+      "tile": true
+    },
+    {
+      "id": "tol",
+      "asset": "톨",
+      "animation": "웅크림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        50,
+        152
+      ]
+    },
+    {
+      "id": "rail",
+      "asset": "난간",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        160,
+        214
+      ],
+      "depth": 1.6,
+      "tile": true
+    }
+  ],
+  "effects": [
+    {
+      "id": "e1",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 0,
+      "center": [
+        86,
+        106
+      ],
+      "zoom": 1.3333
+    },
+    {
+      "id": "e2",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 500
+      },
+      "ms": 350,
+      "follow": "tol",
+      "center": [
+        34,
+        -47
+      ],
+      "ease": "감속"
+    },
+    {
+      "id": "e3",
+      "effect": "카메라",
+      "item": "",
+      "at": {
+        "ms": 1250
+      },
+      "ms": 450,
+      "follow": "tol",
+      "center": [
+        -52,
+        -47
+      ],
+      "ease": "가속"
+    },
+    {
+      "id": "e4",
+      "effect": "동작",
+      "item": "tol",
+      "at": {
+        "ms": 500
+      },
+      "ms": 1200,
+      "animation": "돌진"
+    },
+    {
+      "id": "e5",
+      "effect": "이동",
+      "item": "tol",
+      "at": {
+        "ms": 500
+      },
+      "ms": 750,
+      "by": [
+        470,
+        0
+      ]
+    },
+    {
+      "id": "e6",
+      "effect": "이동",
+      "item": "tol",
+      "at": {
+        "ms": 1250
+      },
+      "ms": 450,
+      "by": [
+        420,
+        0
+      ]
+    },
+    {
+      "id": "e7",
+      "effect": "잔상",
+      "item": "tol",
+      "at": {
+        "ms": 500
+      },
+      "ms": 1200,
+      "count": 6,
+      "gap": 40,
+      "color": "#5fc9bf"
+    },
+    {
+      "id": "e8",
+      "effect": "스피드 라인",
+      "item": "",
+      "at": {
+        "ms": 540
+      },
+      "ms": 1160,
+      "count": 30,
+      "length": 90,
+      "color": "#9fdcd4",
+      "angle": 180,
+      "behind": "tol",
+      "seed": 2
+    },
+    {
+      "id": "e9",
+      "effect": "방향 블러",
+      "item": "",
+      "at": {
+        "ms": 500
+      },
+      "ms": 220,
+      "amount": 10,
+      "fade": [
+        0,
+        200
+      ]
+    },
+    {
+      "id": "e10",
+      "effect": "방향 블러",
+      "item": "",
+      "at": {
+        "ms": 1500
+      },
+      "ms": 200,
+      "amount": 12,
+      "fade": [
+        180,
+        0
+      ]
+    },
+    {
+      "id": "e11",
+      "effect": "색 분리",
+      "item": "",
+      "at": {
+        "ms": 500
+      },
+      "ms": 450,
+      "amount": 4,
+      "fade": [
+        0,
+        430
+      ]
+    },
+    {
+      "id": "e12",
+      "effect": "색 분리",
+      "item": "",
+      "at": {
+        "ms": 1500
+      },
+      "ms": 200,
+      "amount": 4,
+      "fade": [
+        180,
+        0
+      ]
+    },
+    {
+      "id": "e13",
+      "effect": "흔들림",
+      "item": "",
+      "at": {
+        "ms": 500
+      },
+      "ms": 280,
+      "power": 4
+    },
+    {
+      "id": "e14",
+      "effect": "입자",
+      "item": "",
+      "at": {
+        "ms": 500
+      },
+      "ms": 50,
+      "count": 34,
+      "area": [
+        34,
+        148,
+        24,
+        4
+      ],
+      "life": 560,
+      "speed": [
+        40,
+        170
+      ],
+      "angle": 205,
+      "spread": 60,
+      "gravity": 220,
+      "floor": 152,
+      "colors": [
+        "#a9b8bd",
+        "#7f93a6",
+        "#5d7088"
+      ],
+      "size": 2,
+      "seed": 5
+    },
+    {
+      "id": "e15",
+      "effect": "비네트",
+      "item": "",
+      "at": {
+        "ms": 0
+      },
+      "ms": 1700,
+      "amount": 0.5
+    }
+  ],
+  "allowOverlap": []
+}

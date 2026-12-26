@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "libraryId": "fe5da7d1-2091-554c-824c-4e4a46a65bd4",
+  "assetId": "12cf3bf3-f97a-5d99-a5c2-cb0cede7098b",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T00:00:00.000Z",
+  "kind": "character",
+  "name": "파편",
+  "motions": {
+    "기준그림": {
+      "motionId": "65627dfa-34e4-501f-a40d-cbcd6956df3b",
+      "cutIds": [
+        "c-1",
+        "c-2",
+        "c-3",
+        "c-4",
+        "c-5",
+        "c-6",
+        "c-7"
+      ]
+    }
+  },
+  "files": {
+    "asset.json": "1828cfbdcb7d029c777890eef1c191cc7de9aa87ecf2e54d39c4c453422b9461",
+    "기준그림.png": "178da6fc081edc26362ed03690d2392508dbe578f69e1283ff6cb20e0495008a"
+  },
+  "profile": null
+}

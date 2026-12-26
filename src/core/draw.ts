@@ -1,18 +1,20 @@
-import type { Assets, Box, Issue, Scene, Transition, Point, Motion, AssetItem } from '../shared/types'
+import type { AssetItem, Assets, Box, Issue, Motion, Particles, Point, Scene, ScreenEffect, Transition } from '../shared/types'
+import { clamp, corner, curve, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
+import { shade } from './shader'
 
 const S = 6
 const ink = '#232b44'
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-const clamp = (v: number) => Math.max(0, Math.min(1, v))
-const ease = (v: number) => v * v * (3 - 2 * v)
 const ctx2d = (canvas = document.createElement('canvas')) => canvas.getContext('2d', { willReadFrequently: true })!
 
-interface Cut { pixels: ImageData; left: number; right: number; top: number; bottom: number }
+interface Cut { pixels: ImageData; image: HTMLCanvasElement; left: number; right: number; top: number; bottom: number }
 export interface DrawAssets {
   assets: Assets
   images: Map<string, HTMLImageElement>
   cuts: Map<Motion, Cut[]>
   scratch: CanvasRenderingContext2D
+  // The scene before it is enlarged, one canvas pixel per scene pixel.
+  small: CanvasRenderingContext2D
 }
 
 // Measure painted pixels once. Transparent margins must not trigger a clipping warning.
@@ -26,7 +28,11 @@ function measure(pixels: ImageData): Cut {
     right = Math.max(right, x + 1)
     bottom = Math.max(bottom, y + 1)
   }
-  return { pixels, left, top, right, bottom }
+  const image = ctx2d()
+  image.canvas.width = width
+  image.canvas.height = height
+  image.putImageData(pixels, 0, 0)
+  return { pixels, image: image.canvas, left, top, right, bottom }
 }
 
 export async function prepareAssets(assets: Assets): Promise<DrawAssets> {
@@ -43,7 +49,7 @@ export async function prepareAssets(assets: Assets): Promise<DrawAssets> {
     scratch.drawImage(img, 0, 0)
     cuts.set(m, m.durations.map((_, i) => measure(scratch.getImageData(i * m.width, 0, m.width, m.height))))
   }
-  return { assets, images, cuts, scratch }
+  return { assets, images, cuts, scratch, small: ctx2d() }
 }
 
 function frameAt(m: Motion, ms: number) {
@@ -52,12 +58,13 @@ function frameAt(m: Motion, ms: number) {
   return m.durations.findIndex(d => (time -= d) < 0)
 }
 
-interface Style { dx: number; dy: number; reveal: number; show: number; dim: number; line: number }
+interface Style { dx: number; dy: number; reveal: number; show: number; dim: number; line: number; turn: number; tint?: string }
 function styleAt(scene: Scene, id: string, ms: number): Style {
-  const s = { dx: 0, dy: 0, reveal: 1, show: 1, dim: 0, line: 1 }
+  const [dx, dy] = shift(scene, id, ms)
+  const s: Style = { dx, dy, reveal: 1, show: 1, dim: 0, line: 1, turn: 0 }
   for (const e of scene.effects) {
-    if (e.item !== id) continue
-    const t = clamp((ms - e.at.ms) / e.ms)
+    if (e.item === '' || e.item !== id) continue
+    const t = progress(scene, e, ms)
     switch (e.effect) {
       case '리빌':
         s.show = clamp(t * 2.2)
@@ -66,101 +73,263 @@ function styleAt(scene: Scene, id: string, ms: number): Style {
       case '디더 디졸브': s.show = Math.min(s.show, 1 - ease(t)); break
       case '딤': s.dim = ease(t) * e.amount; break
       case '라인 드로잉': s.line = t; break
-      case '이동':
-        s.dx += Math.round(t * e.by[0])
-        s.dy += Math.round(t * e.by[1])
+      case '회전': s.turn += e.turn * (e.swing ? Math.sin(t * e.swing * 2 * Math.PI) * (1 - t) : curve(t, e.ease))
     }
   }
   return s
 }
 
-function sprite(ctx: CanvasRenderingContext2D, scratch: CanvasRenderingContext2D, cut: Cut,
-  item: AssetItem, s: Style, x: number, y: number) {
+// Which cut an asset item shows, and where its foot stands.
+function pose(scene: Scene, item: AssetItem, ms: number, a: DrawAssets) {
+  const start = item.play?.[0] ?? item.from ?? 0
+  const idle = item.play && (ms < start || ms >= item.play[1])
+  let animation = idle ? '기준그림' : item.animation
+  let time = idle ? 0 : elapsed(scene, start, ms) * item.speed
+  for (const e of scene.effects) {
+    if (e.effect !== '동작' || e.item !== item.id || ms < e.at.ms) continue
+    const passed = elapsed(scene, e.at.ms, ms)
+    if (passed >= e.ms) continue
+    animation = e.animation
+    time = passed * (e.speed ?? 1)
+  }
+  const motion = a.assets[item.asset]?.motions[animation]
+  if (!motion) return
+  return { motion, cut: a.cuts.get(motion)![frameAt(motion, time)] }
+}
+
+// Paints one cut with its foot point at x, y. Dithering, tint and rotation all keep whole pixels.
+function sprite(ctx: CanvasRenderingContext2D, scratch: CanvasRenderingContext2D, cut: Cut, foot: Point,
+  x: number, y: number, flip: boolean, scale: number, s: Pick<Style, 'show' | 'reveal' | 'dim' | 'turn' | 'tint'>) {
   const { width, height, data } = cut.pixels
-  if (scratch.canvas.width < width) scratch.canvas.width = width
-  if (scratch.canvas.height < height) scratch.canvas.height = height
-  if (s.show === 1 && s.reveal === 1 && !s.dim) scratch.putImageData(cut.pixels, 0, 0)
-  else {
+  let image = cut.image, w = width, h = height, [px, py] = foot
+  if (s.show !== 1 || s.reveal !== 1 || s.dim || s.turn || s.tint) {
     const copy = new ImageData(new Uint8ClampedArray(data), width)
     const pixels = copy.data
+    const tint = s.tint && [1, 3, 5].map(i => parseInt(s.tint!.slice(i, i + 2), 16))
     for (let i = 0; i < width * height; i++) {
       const j = i * 4
       if (!pixels[j + 3]) continue
       const dot = bayer[(i % width & 3) + 4 * (Math.floor(i / width) & 3)] / 16
       if (dot >= s.show) pixels[j + 3] = 0
+      if (tint) pixels.set(tint, j)
       if (dot >= s.reveal) pixels.set([35, 43, 68], j)
       if (!s.dim) continue
       pixels[j] += (235 - pixels[j]) * s.dim
       pixels[j + 1] += (219 - pixels[j + 1]) * s.dim
       pixels[j + 2] += (189 - pixels[j + 2]) * s.dim
     }
-    scratch.putImageData(copy, 0, 0)
+    let out = copy
+    if (s.turn) {
+      const reach = Math.ceil(Math.max(...[[0, 0], [w, 0], [0, h], [w, h]].map(([cx, cy]) => Math.hypot(cx - px, cy - py))))
+      out = new ImageData(reach * 2, reach * 2)
+      const from = new Uint32Array(pixels.buffer), to = new Uint32Array(out.data.buffer)
+      const cos = Math.cos(rad(s.turn)), sin = Math.sin(rad(s.turn))
+      for (let v = 0; v < reach * 2; v++) for (let u = 0; u < reach * 2; u++) {
+        const dx = u + 0.5 - reach, dy = v + 0.5 - reach
+        const sx = Math.floor(px + dx * cos + dy * sin), sy = Math.floor(py - dx * sin + dy * cos)
+        if (sx >= 0 && sy >= 0 && sx < w && sy < h) to[v * reach * 2 + u] = from[sy * w + sx]
+      }
+      w = h = reach * 2
+      px = py = reach
+    }
+    image = scratch.canvas
+    if (image.width < w) image.width = w
+    if (image.height < h) image.height = h
+    scratch.putImageData(out, 0, 0)
   }
   ctx.save()
-  ctx.translate(x * S, y * S)
-  ctx.scale(item.flip ? -1 : 1, 1)
-  ctx.drawImage(scratch.canvas, 0, 0, width, height, 0, 0, width * S * item.scale, height * S * item.scale)
+  ctx.translate(x, y)
+  ctx.scale(flip ? -scale : scale, scale)
+  ctx.drawImage(image, 0, 0, w, h, -px, -py, w, h)
   ctx.restore()
 }
 
-function drawLine(ctx: CanvasRenderingContext2D, points: Point[], s: Style) {
-  const lengths = points.slice(1).map(([x,y], i) => Math.hypot(x - points[i][0], y - points[i][1]))
-  let remain = lengths.reduce((a, b) => a + b, 0) * s.line
+function dots(ctx: CanvasRenderingContext2D, [x, y]: Point, [ex, ey]: Point, share = 1) {
+  const steps = Math.max(1, Math.abs(ex - x), Math.abs(ey - y))
+  const end = Math.round(steps * share)
+  for (let j = 0; j <= end; j++) ctx.fillRect(x + Math.round((ex - x) * j / steps), y + Math.round((ey - y) * j / steps), 1, 1)
+}
+
+function drawLine(ctx: CanvasRenderingContext2D, points: Point[], share: number) {
+  const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]))
+  let remain = lengths.reduce((a, b) => a + b, 0) * share
   for (let i = 0; i < lengths.length && remain > 0; i++) {
-    const [x, y] = points[i]
-    const dx = points[i + 1][0] - x, dy = points[i + 1][1] - y
-    const steps = Math.max(1, Math.abs(dx), Math.abs(dy))
-    const end = Math.round(steps * Math.min(1, remain / (lengths[i] || 1)))
-    for (let j = 0; j <= end; j++) {
-      ctx.fillRect((x + s.dx + Math.round(dx * j / steps)) * S, (y + s.dy + Math.round(dy * j / steps)) * S, S, S)
-    }
+    dots(ctx, points[i], points[i + 1], Math.min(1, remain / (lengths[i] || 1)))
     remain -= lengths[i]
   }
 }
 
+function drawParticles(ctx: CanvasRenderingContext2D, scene: Scene, e: Particles & ScreenEffect, ms: number, a: DrawAssets, v: View) {
+  const seed = e.seed ?? 1, [ox, oy] = corner(v, e.depth)
+  const motion = e.asset ? a.assets[e.asset]?.motions.기준그림 : undefined
+  const size = e.size ?? 1
+  for (let i = 0; i < e.count; i++) {
+    const r = (n: number) => noise(seed, i, n)
+    // `full` spreads the births over one lifetime before the start, so the air is already full.
+    const born = e.at.ms - (e.full ? e.life : 0) + r(0) * (e.ms + (e.full ? e.life : 0))
+    const age = elapsed(scene, born, ms)
+    if (ms < e.at.ms || age < 0 || age >= e.life) continue
+    const t = age / e.life, sec = age / 1000
+    let x = e.area[0] + r(1) * e.area[2], y = e.area[1] + r(2) * e.area[3]
+    const heading = rad(e.angle + (r(3) - 0.5) * e.spread), speed = e.speed[0] + r(4) * (e.speed[1] - e.speed[0])
+    if (e.to) {
+      // Drifts first, then is pulled in.
+      const pull = t * t * t
+      x += Math.cos(heading) * speed * sec
+      y += Math.sin(heading) * speed * sec
+      x += (e.to[0] - x) * pull
+      y += (e.to[1] - y) * pull
+    } else {
+      const fall = Math.sin(heading) * speed, g = e.gravity ?? 0
+      let time = sec
+      if (e.floor !== undefined && g > 0) {
+        // Stops where it lands.
+        const land = (-fall + Math.sqrt(Math.max(0, fall * fall + 2 * g * (e.floor - y)))) / g
+        time = Math.min(sec, land)
+      }
+      x += Math.cos(heading) * speed * time
+      y += fall * time + g * time * time / 2
+      if (motion) {
+        const cuts = a.cuts.get(motion)!
+        const turn = Math.round((r(6) - 0.5) * 2 * (e.spin ?? 0) * time / 15) * 15
+        sprite(ctx, a.scratch, cuts[Math.floor(r(5) * cuts.length)], motion.foot, Math.round(x) - ox, Math.round(y) - oy, false, size,
+          { show: t > 0.8 ? (1 - t) * 5 : 1, reveal: 1, dim: 0, turn })
+        continue
+      }
+    }
+    ctx.fillStyle = e.colors[Math.floor(r(5) * e.colors.length)]
+    const side = t > 0.7 ? Math.max(1, size - 1) : size
+    ctx.fillRect(Math.round(x) - ox, Math.round(y) - oy, side, side)
+  }
+}
+
+function drawSpeedLines(ctx: CanvasRenderingContext2D, e: Extract<ScreenEffect, { effect: '스피드 라인' }>, ms: number, v: View) {
+  const seed = e.seed ?? 1, passed = ms - e.at.ms
+  ctx.fillStyle = e.color
+  // Lines burst from a point and jump every two frames, or stream along one angle.
+  if (e.center) {
+    const [ox, oy] = corner(v), x = e.center[0] - ox, y = e.center[1] - oy
+    const n = Math.floor(passed * 60 / 1000 / 2 + 1e-6), far = Math.hypot(v.w, v.h)
+    for (let i = 0; i < e.count; i++) {
+      const angle = 2 * Math.PI * (i + noise(seed, i, n)) / e.count, from = (e.inner ?? 50) * (1 + 0.5 * noise(seed + 1, i, n))
+      const wide = 0.012 * (0.4 + noise(seed + 2, i, n))
+      const end = Math.min(far, from + e.length * (0.5 + noise(seed + 3, i, n)))
+      const reach = Math.ceil(end * wide)
+      // A wedge that widens outward.
+      for (let k = -reach; k <= reach; k++) {
+        const a = angle + k * wide / Math.max(1, reach), near = from + (end - from) * Math.abs(k) / (reach + 1)
+        dots(ctx, [Math.round(x + Math.cos(a) * near), Math.round(y + Math.sin(a) * near)], [Math.round(x + Math.cos(a) * end), Math.round(y + Math.sin(a) * end)])
+      }
+    }
+    return
+  }
+  const dir = rad(e.angle ?? 0), cos = Math.cos(dir), sin = Math.sin(dir)
+  const span = Math.hypot(v.w, v.h) + e.length * 1.5
+  for (let i = 0; i < e.count; i++) {
+    const length = e.length * (0.5 + noise(seed, i, 1)), speed = 0.9 + noise(seed, i, 2) * 0.9
+    const u = (noise(seed, i, 3) * span + passed * speed) % span - span / 2, side = (noise(seed, i, 4) - 0.5) * (Math.abs(cos) * v.h + Math.abs(sin) * v.w)
+    const x = v.w / 2 + cos * u - sin * side, y = v.h / 2 + sin * u + cos * side
+    const thick = noise(seed, i, 5) > 0.75 ? 2 : 1
+    for (let k = 0; k < thick; k++) {
+      const kx = Math.round(-sin * k), ky = Math.round(cos * k)
+      dots(ctx, [Math.round(x) + kx, Math.round(y) + ky], [Math.round(x + cos * length) + kx, Math.round(y + sin * length) + ky])
+    }
+  }
+}
+
 // Preview and inspection share positioning, including the moving foot and per-cut bounds.
-function layout(ctx: CanvasRenderingContext2D, scene: Scene, ms: number, a: DrawAssets, paint: boolean) {
-  const boxes: Box[] = []
+// Boxes are in 320x180 screen units whatever the camera does. Without `ctx` nothing is painted.
+function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: CanvasRenderingContext2D,
+  paint?: { small: CanvasRenderingContext2D; text(draw: (ctx: CanvasRenderingContext2D) => void): void }) {
+  const boxes: Box[] = [], small = paint?.small
+  const push = (id: string, x: number, y: number, w: number, h: number) => {
+    const k = v.k / 6
+    boxes.push({ id, x: x * k, y: y * k, w: w * k, h: h * k })
+  }
+  const extras = small ? scene.effects.filter((e): e is Extract<ScreenEffect, { effect: '입자' | '스피드 라인' }> =>
+    ms >= e.at.ms && (e.effect === '입자' || (e.effect === '스피드 라인' && ms < e.at.ms + e.ms))) : []
+  const drawExtras = (behind?: string) => {
+    for (const e of extras) {
+      if (e.behind !== behind) continue
+      if (e.effect === '입자') drawParticles(small!, scene, e, ms, a, v)
+      else drawSpeedLines(small!, e, ms, v)
+    }
+  }
   for (const item of scene.items) {
     const { id } = item
+    drawExtras(id)
     if (ms < (item.from ?? 0) || ms >= (item.to ?? Infinity)) continue
     const s = styleAt(scene, id, ms)
     if (!s.show || !s.line) continue
     if ('asset' in item) {
-      const start = item.play?.[0] ?? item.from ?? 0
-      const idle = item.play && (ms < start || ms >= item.play[1])
-      const motion = a.assets[item.asset]?.motions[idle ? '기준그림' : item.animation]
-      if (!motion) continue
-      const index = frameAt(motion, idle ? 0 : (ms - start) * item.speed)
-      const cut = a.cuts.get(motion)![index]
-      if (!cut.right) continue
-      const k = item.scale, sign = item.flip ? -1 : 1
-      const x = item.foot[0] + s.dx - sign * motion.foot[0] * k
-      const y = item.foot[1] + s.dy - motion.foot[1] * k
-      boxes.push({ id, x: x + (item.flip ? -cut.right : cut.left) * k, y: y + cut.top * k,
-        w: (cut.right - cut.left) * k, h: (cut.bottom - cut.top) * k })
-      if (paint) sprite(ctx, a.scratch, cut, item, s, x, y)
+      const [ox, oy] = corner(v, item.depth)
+      if (small) drawGhosts(small, scene, item, ms, a, ox, oy)
+      const now = pose(scene, item, ms, a)
+      if (!now?.cut.right) continue
+      const { motion: { foot, width }, cut } = now
+      const k = item.scale, x = item.foot[0] + s.dx - ox, y = item.foot[1] + s.dy - oy
+      const xs = item.flip ? [foot[0] - cut.right, foot[0] - cut.left] : [cut.left - foot[0], cut.right - foot[0]]
+      const ys = [cut.top - foot[1], cut.bottom - foot[1]]
+      if (item.tile) push(id, 0, y + ys[0] * k, v.w, (ys[1] - ys[0]) * k)
+      else if (s.turn) {
+        const cos = Math.cos(rad(s.turn)) * k, sin = Math.sin(rad(s.turn)) * k * (item.flip ? -1 : 1)
+        const cx = xs.flatMap(u => ys.map(w => u * cos - w * sin)), cy = xs.flatMap(u => ys.map(w => u * sin + w * cos))
+        const left = Math.floor(Math.min(...cx)), top = Math.floor(Math.min(...cy))
+        push(id, x + left, y + top, Math.ceil(Math.max(...cx)) - left, Math.ceil(Math.max(...cy)) - top)
+      } else push(id, x + xs[0] * k, y + ys[0] * k, (xs[1] - xs[0]) * k, (ys[1] - ys[0]) * k)
+      if (!small) continue
+      const step = width * k
+      const first = item.tile ? x - Math.ceil((x + step) / step) * step : x
+      for (let at = first; at === first || (item.tile && at < v.w + step); at += step) {
+        sprite(small, a.scratch, cut, foot, at, y, item.flip, k, s)
+      }
       continue
     }
-    ctx.fillStyle = item.color ?? ink
-    ctx.globalAlpha = 1 - s.dim
+    const color = item.color ?? ink
     if ('text' in item) {
-      ctx.font = '700 ' + item.size * S + 'px "Apple SD Gothic Neo", sans-serif'
+      // Text stays sharp on top of the pixels and does not follow the camera.
+      measureText.font = '700 ' + item.size * S + 'px "Apple SD Gothic Neo", sans-serif'
       const cx = item.center[0] + s.dx, cy = item.center[1] + s.dy
-      const t = ctx.measureText(item.text)
+      const t = measureText.measureText(item.text)
       const w = Math.ceil(t.width / S)
       const h = Math.ceil((t.actualBoundingBoxAscent + t.actualBoundingBoxDescent) / S)
       boxes.push({ id, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h })
-      if (paint) ctx.fillText(item.text, Math.round(cx * S - t.width / 2), Math.round(cy * S + (t.actualBoundingBoxAscent - t.actualBoundingBoxDescent) / 2))
+      paint?.text(ctx => {
+        ctx.font = '700 ' + item.size * S + 'px "Apple SD Gothic Neo", sans-serif'
+        ctx.fillStyle = color
+        ctx.globalAlpha = 1 - s.dim
+        ctx.fillText(item.text, Math.round(cx * S - t.width / 2), Math.round(cy * S + (t.actualBoundingBoxAscent - t.actualBoundingBoxDescent) / 2))
+        ctx.globalAlpha = 1
+      })
     } else {
-      const xs = item.line.map(p => p[0]), ys = item.line.map(p => p[1])
-      boxes.push({ id, x: Math.min(...xs) + s.dx, y: Math.min(...ys) + s.dy,
-        w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1 })
-      if (paint) drawLine(ctx, item.line, s)
+      const [ox, oy] = corner(v)
+      const line = item.line.map(([x, y]): Point => [x + s.dx - ox, y + s.dy - oy])
+      const xs = line.map(p => p[0]), ys = line.map(p => p[1])
+      push(id, Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1)
+      if (!small) continue
+      small.fillStyle = color
+      small.globalAlpha = 1 - s.dim
+      drawLine(small, line, s.line)
+      small.globalAlpha = 1
     }
-    ctx.globalAlpha = 1
   }
+  drawExtras()
   return boxes
+}
+
+function drawGhosts(ctx: CanvasRenderingContext2D, scene: Scene, item: AssetItem, ms: number, a: DrawAssets, ox: number, oy: number) {
+  for (const e of scene.effects) {
+    if (e.effect !== '잔상' || e.item !== item.id || ms < e.at.ms || ms >= e.at.ms + e.ms) continue
+    for (let i = e.count; i > 0; i--) {
+      const then = ms - i * e.gap
+      if (then < e.at.ms) continue
+      const past = pose(scene, item, then, a)
+      if (!past) continue
+      const s = styleAt(scene, item.id, then)
+      sprite(ctx, a.scratch, past.cut, past.motion.foot, item.foot[0] + s.dx - ox, item.foot[1] + s.dy - oy, item.flip, item.scale,
+        { show: 1 - i / (e.count + 1), reveal: 1, dim: 0, turn: s.turn, tint: e.color })
+    }
+  }
 }
 
 export function drawFrame(canvas: HTMLCanvasElement, scene: Scene, ms: number,
@@ -169,12 +338,29 @@ export function drawFrame(canvas: HTMLCanvasElement, scene: Scene, ms: number,
   if (canvas.height !== 1080) canvas.height = 1080
   const ctx = ctx2d(canvas)
   ctx.imageSmoothingEnabled = false
+  const v = viewAt(scene, ms), { small } = a
+  // Setting the size also clears it.
+  small.canvas.width = v.w
+  small.canvas.height = v.h
+  small.imageSmoothingEnabled = false
+  small.fillStyle = scene.background?.startsWith('#') ? scene.background : '#f1e4c6'
+  small.fillRect(0, 0, v.w, v.h)
   const src = scene.background && a.assets[scene.background]?.motions.기준그림.src
   const bg = src && a.images.get(src)
-  ctx.fillStyle = '#f1e4c6'
-  ctx.fillRect(0, 0, 1920, 1080)
-  if (bg) ctx.drawImage(bg, 0, 0, 1920, 1080)
-  const boxes = layout(ctx, scene, ms, a, true)
+  const [ox, oy] = corner(v)
+  if (bg) small.drawImage(bg, -ox, -oy, 320, 180)
+  const enlarge = (picture: HTMLCanvasElement) => ctx.drawImage(picture, 0, 0, v.w * v.k, v.h * v.k)
+  // A shader needs the whole picture first, so then text goes on last. Otherwise text keeps its place in the order.
+  const plain = scene.effects.every(e => e.item !== '')
+  const texts: ((ctx: CanvasRenderingContext2D) => void)[] = []
+  const boxes = layout(scene, ms, a, v, ctx, { small, text(draw) {
+    if (!plain) return void texts.push(draw)
+    enlarge(small.canvas)
+    small.clearRect(0, 0, v.w, v.h)
+    draw(ctx)
+  } })
+  enlarge(shade(small.canvas, scene, ms, v))
+  for (const draw of texts) draw(ctx)
   const t = clamp(1 - (scene.ms - ms) / Math.min(scene.ms, 300))
   if (transition === '컷' || !t) return boxes
   ctx.fillStyle = ink
@@ -193,22 +379,32 @@ export function drawFrame(canvas: HTMLCanvasElement, scene: Scene, ms: number,
 export function checkScene(scene: Scene, a: DrawAssets): Issue[] {
   const issues = new Map<string, Issue>()
   const ctx = ctx2d()
+  // Lines and background layers are meant to touch other things.
   const lines = new Set(scene.items.filter(i => 'line' in i).map(i => i.id))
+  const layers = new Set(scene.items.filter(i => 'asset' in i && i.depth !== undefined).map(i => i.id))
+  // With a camera, cropping is framing.
+  const framed = screen(scene, '카메라').length > 0
   function warn(kind: Issue['kind'], ms: number, boxes: Box[], items = boxes.map(b => b.id)) {
     const key = [kind, ...items].join('/')
     if (issues.has(key)) return
     issues.set(key, { scene: scene.id, ms: Math.round(ms), kind, boxes, items, message: [kind, ...items].join(' · ') })
   }
-  if (scene.background && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background])
+  if (scene.background && !scene.background.startsWith('#') && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background])
   for (const i of scene.items) {
     if ('asset' in i && !a.assets[i.asset]?.motions[i.animation]) warn('없는 에셋', i.from ?? 0, [], [i.id])
   }
+  for (const e of scene.effects) {
+    const item = scene.items.find(i => i.id === e.item)
+    const missing = e.effect === '동작' ? item && 'asset' in item && !a.assets[item.asset]?.motions[e.animation]
+      : e.effect === '입자' && e.asset && !a.assets[e.asset]
+    if (missing) warn('없는 에셋', e.at.ms, [], [e.id])
+  }
   for (let n = 0; n < Math.round(scene.ms * 60 / 1000); n++) {
     const ms = n * 1000 / 60
-    const boxes = layout(ctx, scene, ms, a, false)
-    if (!boxes.some(b => b.x < 320 && b.x + b.w > 0 && b.y < 180 && b.y + b.h > 0)) warn('빈 화면', ms, [])
+    const boxes = layout(scene, ms, a, viewAt(scene, ms), ctx).filter(b => !layers.has(b.id))
+    if (!layers.size && !boxes.some(b => b.x < 320 && b.x + b.w > 0 && b.y < 180 && b.y + b.h > 0)) warn('빈 화면', ms, [])
     for (const [idx, b] of boxes.entries()) {
-      if (b.x < 0 || b.x + b.w > 320 || b.y < 0 || b.y + b.h > 180) warn('화면 밖', ms, [b])
+      if (!framed && (b.x < 0 || b.x + b.w > 320 || b.y < 0 || b.y + b.h > 180)) warn('화면 밖', ms, [b])
       if (lines.has(b.id)) continue
       for (const c of boxes.slice(idx + 1)) {
         if (lines.has(c.id) || b.x >= c.x+c.w || c.x >= b.x+b.w || b.y >= c.y+c.h || c.y >= b.y+b.h) continue
