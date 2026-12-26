@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "libraryId": "35ba906f-82b9-47cd-9efc-8b010418cbdc",
+  "assetId": "0cd7b6ee-28d3-4616-92fd-4f2cd2ce7b85",
+  "exportVersion": 1,
+  "kind": "character",
+  "name": "마법사",
+  "motions": {
+    "기준그림": {
+      "motionId": "7bc3e20c-e95b-402e-8532-ca78bac6d370",
+      "cutIds": [
+        "2208806a-ff5e-4020-8209-7a4fbfac526b"
+      ]
+    }
+  },
+  "files": {
+    "기준그림.png": "19491cdda07874572d79d09d793972d7fe30affb263db8d14c293d393ba31cd1",
+    "asset.json": "d133c9ceabdf91fffaff751122381cc9123ba3db646e2232e6efc024a4934707"
+  },
+  "profile": null
+}

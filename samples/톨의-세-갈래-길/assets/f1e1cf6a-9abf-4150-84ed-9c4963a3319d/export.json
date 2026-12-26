@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "libraryId": "35ba906f-82b9-47cd-9efc-8b010418cbdc",
+  "assetId": "f1e1cf6a-9abf-4150-84ed-9c4963a3319d",
+  "exportVersion": 1,
+  "kind": "character",
+  "name": "전령",
+  "motions": {
+    "기준그림": {
+      "motionId": "52ab6a03-1566-487c-a605-f70fe9bfb078",
+      "cutIds": [
+        "e9289173-8480-46db-925c-9d3309766da2"
+      ]
+    }
+  },
+  "files": {
+    "기준그림.png": "723f6da0d59eb7fe173aeadf42d98367e56fcf257d9d0c5ea76e41357f799e64",
+    "asset.json": "d133c9ceabdf91fffaff751122381cc9123ba3db646e2232e6efc024a4934707"
+  },
+  "profile": null
+}

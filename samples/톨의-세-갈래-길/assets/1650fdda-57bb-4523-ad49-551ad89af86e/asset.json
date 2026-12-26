@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "kind": "character",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 1,
+      "directionGroundY": 63
+    },
+    "걷기": {
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 6,
+      "directionGroundY": 63,
+      "durations": [
+        100,
+        150,
+        80,
+        100,
+        150,
+        80
+      ],
+      "loop": true
+    }
+  }
+}

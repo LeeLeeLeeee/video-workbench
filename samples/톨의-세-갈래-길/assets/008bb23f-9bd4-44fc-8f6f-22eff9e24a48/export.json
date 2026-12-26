@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "libraryId": "35ba906f-82b9-47cd-9efc-8b010418cbdc",
+  "assetId": "008bb23f-9bd4-44fc-8f6f-22eff9e24a48",
+  "exportVersion": 1,
+  "kind": "prop",
+  "name": "종이 3",
+  "motions": {},
+  "files": {
+    "prop.png": "0ab223b8b2a6937a419edd39bd6c91a6c0721139b86dc4d5762b6ed8878bdf87",
+    "prop.json": "6afda916e471ddcb1f0f60d787ba7f8973b6dd5f77bd17ac8e05e46ad071af8d",
+    "asset.json": "5bea1d996a7d0b0a5761bf2cf2ea81fe424f1640bdd73cf7d9b4093e46e934ea"
+  },
+  "profile": null
+}

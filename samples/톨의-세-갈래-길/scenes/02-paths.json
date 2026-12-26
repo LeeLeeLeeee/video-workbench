@@ -1,0 +1,310 @@
+{
+  "id": "paths",
+  "title": "하나의 열쇠, 세 갈래 길",
+  "ms": 4000,
+  "background": "종이 2",
+  "items": [
+    {
+      "id": "title",
+      "text": "하나의 열쇠, 세 갈래 길",
+      "center": [
+        160,
+        31
+      ],
+      "size": 13,
+      "from": 0
+    },
+    {
+      "id": "guide-wizard",
+      "line": [
+        [
+          160,
+          49
+        ],
+        [
+          72,
+          49
+        ],
+        [
+          72,
+          58
+        ],
+        [
+          71,
+          59
+        ],
+        [
+          72,
+          60
+        ],
+        [
+          73,
+          59
+        ],
+        [
+          72,
+          58
+        ]
+      ],
+      "color": "#325744",
+      "from": 0
+    },
+    {
+      "id": "base-wizard",
+      "line": [
+        [
+          49,
+          129
+        ],
+        [
+          95,
+          129
+        ]
+      ],
+      "color": "#b8773c",
+      "from": 0
+    },
+    {
+      "id": "wizard",
+      "asset": "마법사",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        70,
+        128
+      ]
+    },
+    {
+      "id": "label-wizard",
+      "text": "마법사",
+      "center": [
+        72,
+        146
+      ],
+      "size": 9,
+      "from": 350
+    },
+    {
+      "id": "guide-messenger",
+      "line": [
+        [
+          160,
+          49
+        ],
+        [
+          160,
+          49
+        ],
+        [
+          160,
+          58
+        ],
+        [
+          159,
+          59
+        ],
+        [
+          160,
+          60
+        ],
+        [
+          161,
+          59
+        ],
+        [
+          160,
+          58
+        ]
+      ],
+      "color": "#923727",
+      "from": 0
+    },
+    {
+      "id": "base-messenger",
+      "line": [
+        [
+          137,
+          129
+        ],
+        [
+          183,
+          129
+        ]
+      ],
+      "color": "#b8773c",
+      "from": 420
+    },
+    {
+      "id": "messenger",
+      "asset": "전령",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        158,
+        128
+      ]
+    },
+    {
+      "id": "label-messenger",
+      "text": "전령",
+      "center": [
+        160,
+        146
+      ],
+      "size": 9,
+      "from": 770
+    },
+    {
+      "id": "guide-knight",
+      "line": [
+        [
+          160,
+          49
+        ],
+        [
+          248,
+          49
+        ],
+        [
+          248,
+          58
+        ],
+        [
+          247,
+          59
+        ],
+        [
+          248,
+          60
+        ],
+        [
+          249,
+          59
+        ],
+        [
+          248,
+          58
+        ]
+      ],
+      "color": "#232b44",
+      "from": 0
+    },
+    {
+      "id": "base-knight",
+      "line": [
+        [
+          225,
+          129
+        ],
+        [
+          271,
+          129
+        ]
+      ],
+      "color": "#b8773c",
+      "from": 840
+    },
+    {
+      "id": "knight",
+      "asset": "기사",
+      "animation": "기준그림",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        246,
+        128
+      ]
+    },
+    {
+      "id": "label-knight",
+      "text": "기사",
+      "center": [
+        248,
+        146
+      ],
+      "size": 9,
+      "from": 1190
+    }
+  ],
+  "effects": [
+    {
+      "id": "e1",
+      "effect": "리빌",
+      "item": "wizard",
+      "at": {
+        "ms": 0
+      },
+      "ms": 770
+    },
+    {
+      "id": "link-wizard",
+      "effect": "라인 드로잉",
+      "item": "guide-wizard",
+      "at": {
+        "ms": 0
+      },
+      "ms": 350
+    },
+    {
+      "id": "dim-wizard",
+      "effect": "딤",
+      "item": "wizard",
+      "at": {
+        "ms": 3100
+      },
+      "ms": 500,
+      "amount": 0.63
+    },
+    {
+      "id": "e2",
+      "effect": "리빌",
+      "item": "messenger",
+      "at": {
+        "ms": 420
+      },
+      "ms": 770
+    },
+    {
+      "id": "link-messenger",
+      "effect": "라인 드로잉",
+      "item": "guide-messenger",
+      "at": {
+        "ms": 420
+      },
+      "ms": 350
+    },
+    {
+      "id": "dim-messenger",
+      "effect": "딤",
+      "item": "messenger",
+      "at": {
+        "ms": 3100
+      },
+      "ms": 500,
+      "amount": 0.63
+    },
+    {
+      "id": "e3",
+      "effect": "리빌",
+      "item": "knight",
+      "at": {
+        "ms": 840
+      },
+      "ms": 770
+    },
+    {
+      "id": "link-knight",
+      "effect": "라인 드로잉",
+      "item": "guide-knight",
+      "at": {
+        "ms": 840
+      },
+      "ms": 350
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "character",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 1,
+      "directionGroundY": 63
+    }
+  }
+}

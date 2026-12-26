@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "libraryId": "35ba906f-82b9-47cd-9efc-8b010418cbdc",
+  "assetId": "1650fdda-57bb-4523-ad49-551ad89af86e",
+  "exportVersion": 1,
+  "kind": "character",
+  "name": "톨",
+  "motions": {
+    "기준그림": {
+      "motionId": "5e2b0b52-718c-445e-9981-a92ef92323fc",
+      "cutIds": [
+        "e4ed6af5-a15a-4ba5-a41a-8e4c1fc98599"
+      ]
+    },
+    "걷기": {
+      "motionId": "d8a20374-4560-4f43-b0e9-2256f2b55412",
+      "cutIds": [
+        "4789414a-ed74-4478-9991-10105e5a4901",
+        "2366efc7-21d3-4e79-9b4e-932f11a950e4",
+        "d68f4b2a-ec9d-4a02-a061-b552ac801266",
+        "dde6b5c1-14da-41b5-9b25-512e0cab3fb8",
+        "7c2e7c3a-dc19-4a34-8a09-da68d8c991f9",
+        "698877b6-d62a-45dc-b3cb-c27c7b977ced"
+      ]
+    }
+  },
+  "files": {
+    "기준그림.png": "ca3c4e69747f2b55298cd8eb532fa4d261592b42a4419b49368dedfb237f930b",
+    "걷기.png": "f654d66605c4f1f6d2b43598574c551f8707fb6a961ec82270936a40e8e157f2",
+    "asset.json": "cd12a5c9afb449fcd56b587120a97ad4381952627b7f12234e5c327d2a8d9b6b"
+  },
+  "profile": null
+}

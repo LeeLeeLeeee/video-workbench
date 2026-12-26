@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "libraryId": "35ba906f-82b9-47cd-9efc-8b010418cbdc",
+  "assetId": "93a6d271-88db-40aa-a465-52abe559fb73",
+  "exportVersion": 1,
+  "kind": "character",
+  "name": "기사",
+  "motions": {
+    "기준그림": {
+      "motionId": "81a3bf5f-6d30-4ce5-83f4-f06d7a901499",
+      "cutIds": [
+        "f1cf7872-54eb-42f2-8a9d-9a027ad8fc8b"
+      ]
+    }
+  },
+  "files": {
+    "기준그림.png": "7c97603ebda828adc196a77f43f0fae2a88db63ee100560e9b70bdc8e04b7720",
+    "asset.json": "d133c9ceabdf91fffaff751122381cc9123ba3db646e2232e6efc024a4934707"
+  },
+  "profile": null
+}

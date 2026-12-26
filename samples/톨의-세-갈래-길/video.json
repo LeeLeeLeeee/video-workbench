@@ -1,0 +1,23 @@
+{
+  "title": "톨의 세 갈래 길",
+  "width": 320,
+  "height": 180,
+  "fps": 60,
+  "scenes": [
+    {
+      "id": "walk",
+      "file": "01-walk.json",
+      "transition": "컷"
+    },
+    {
+      "id": "paths",
+      "file": "02-paths.json",
+      "transition": "컷"
+    },
+    {
+      "id": "choice",
+      "file": "03-choice.json",
+      "transition": "컷"
+    }
+  ]
+}

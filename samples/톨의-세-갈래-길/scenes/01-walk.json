@@ -1,0 +1,68 @@
+{
+  "id": "walk",
+  "title": "열쇠를 든 톨",
+  "ms": 4000,
+  "background": "종이 1",
+  "items": [
+    {
+      "id": "title",
+      "text": "열쇠를 든 톨",
+      "center": [
+        160,
+        34
+      ],
+      "size": 15,
+      "from": 0
+    },
+    {
+      "id": "tol",
+      "asset": "톨",
+      "animation": "걷기",
+      "speed": 1,
+      "flip": false,
+      "scale": 1,
+      "foot": [
+        86,
+        127
+      ],
+      "play": [
+        1500,
+        3480
+      ]
+    },
+    {
+      "id": "question",
+      "text": "어느 길로 갈까?",
+      "center": [
+        160,
+        148
+      ],
+      "size": 8,
+      "from": 0
+    }
+  ],
+  "effects": [
+    {
+      "id": "e1",
+      "effect": "리빌",
+      "item": "tol",
+      "at": {
+        "ms": 0
+      },
+      "ms": 1210
+    },
+    {
+      "id": "e2",
+      "effect": "이동",
+      "item": "tol",
+      "at": {
+        "ms": 1500
+      },
+      "ms": 1980,
+      "by": [
+        72,
+        0
+      ]
+    }
+  ]
+}
