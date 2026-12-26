@@ -1,0 +1,366 @@
+// 연 프로젝트 하나의 상태. 저장, 되돌리기, AI 실행, 승인을 맡는다. Electron을 쓰지 않는다.
+import { randomUUID } from 'node:crypto'
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { importBundle } from '../core/assets'
+import { loadProject, readJson, saveJson } from '../core/files'
+import { commentsSchema, sceneSchema, videoSchema } from '../shared/schema'
+import type { Comment, Project, Scene, Video } from '../shared/types'
+import type { Edit, NewComment, View } from '../preload/api'
+import { startAgent, type AgentRun, type AgentTool } from './agent'
+import { serveFilm } from './filmServer'
+
+type RunState = '실행 중' | '검토' | '승인' | '반려' | '멈춤' | '실패'
+interface RunRecord {
+  id: string
+  scene: string
+  /** scenes/ 아래 파일 이름. */
+  file: string
+  tool: AgentTool
+  state: RunState
+  startedAt: string
+  comments: string[]
+  reason?: string
+}
+
+/** 되돌리기 한 번. 고치기 전의 내용이고, null은 없던 파일이다. */
+interface Undo { files: Record<string, unknown>; review?: string }
+
+/** 실행 사본에 넣는 것. runs/와 뽑은 영상은 넣지 않는다. */
+const COPIED = ['AGENTS.md', 'CLAUDE.md', 'video.json', 'script.json', 'comments.json', 'scenes', 'assets']
+const HISTORY_LIMIT = 100
+
+const RUN_ID = /^[\w-]+$/
+
+export class Session {
+  private undos: Undo[] = []
+  private live: { record: RunRecord; agent: AgentRun | null; activity: string; stopping: boolean } | null = null
+  private reviews = new Map<string, { record: RunRecord; scene: Scene }>()
+  private queue: Promise<unknown> = Promise.resolve()
+  private lastFailure: string | null = null
+
+  private constructor(readonly root: string, private project: Project, private hashes: Record<string, string>,
+    private readonly film: { program: string; script: string }, private readonly changed: () => void) {}
+
+  static async open(root: string, film: { program: string; script: string }, changed: () => void): Promise<Session> {
+    const { hashes, ...project } = await loadProject(root)
+    // 검사한 값은 키 순서가 바뀐다. 파일에 적힌 순서를 그대로 이어 쓰려고 원래 값을 읽는다.
+    project.scenes = await Promise.all(project.video.scenes.map(async ({ file }) => {
+      const { data, hash } = await readJson(join(root, 'scenes', file))
+      if (hash !== hashes[`scenes/${file}`]) throw new Error('여는 동안 파일이 바뀌었습니다. 다시 열어 주세요.')
+      return data as Scene
+    }))
+    const session = new Session(root, project, hashes, film, changed)
+    await session.restoreRuns()
+    return session
+  }
+
+  view(): View {
+    return {
+      root: this.root,
+      video: this.project.video,
+      scenes: this.project.scenes,
+      comments: this.project.comments,
+      canUndo: this.undos.length > 0,
+      run: this.live && { scene: this.live.record.scene, tool: this.live.record.tool, activity: this.live.activity, startedAt: this.live.record.startedAt, stopping: this.live.stopping },
+      reviews: Object.fromEntries([...this.reviews].map(([id, { scene }]) => [id, scene])),
+      failure: this.lastFailure
+    }
+  }
+
+  get assets(): Project['assets'] { return this.project.assets }
+  get running(): boolean { return this.live !== null }
+  /** 렌더링에 넘기는 지금 프로젝트. */
+  snapshot(): Project { return structuredClone(this.project) }
+
+  // ---------- 고치기 ----------
+
+  edit(edit: Edit): Promise<void> {
+    return this.serial(async () => {
+      const files: Record<string, unknown> = {}
+      const video = edit.video ? videoSchema.parse(edit.video) : this.project.video
+      for (const [id, value] of Object.entries(edit.scenes ?? {})) {
+        this.assertFree(id)
+        const row = video.scenes.find((s) => s.id === id) ?? this.project.video.scenes.find((s) => s.id === id)
+        if (!row) throw new Error('없는 씬입니다.')
+        if (value) sceneSchema.parse(value)
+        files[`scenes/${row.file}`] = value
+      }
+      for (const { id } of this.project.video.scenes) if (!video.scenes.some((s) => s.id === id)) this.assertFree(id)
+      if (edit.video) files['video.json'] = video
+      await this.commit(files)
+    })
+  }
+
+  undo(): Promise<void> {
+    return this.serial(async () => {
+      const last = this.undos.at(-1)
+      if (!last) return
+      for (const { id, file } of this.project.video.scenes) if (`scenes/${file}` in last.files) this.assertFree(id)
+      await this.write(last.files)
+      this.undos.pop()
+      if (last.review) {
+        const record = await this.readRun(last.review)
+        await this.setRun(record, '검토')
+        await this.setComments(record.comments, '검토')
+        this.reviews.set(record.scene, { record, scene: await this.readWork(record) })
+      }
+    })
+  }
+
+  addAsset(bundle: string): Promise<string> {
+    return this.serial(async () => {
+      const asset = await importBundle(this.root, bundle)
+      this.project.assets = { ...this.project.assets, [asset.name]: asset }
+      return asset.name
+    })
+  }
+
+  // ---------- 코멘트 ----------
+
+  addComment(comment: NewComment): Promise<void> {
+    return this.serial(async () => {
+      this.assertFree(comment.scene)
+      const { scene, ...rest } = comment
+      await this.saveComments([...this.project.comments, { id: `c-${randomUUID().slice(0, 8)}`, scenes: [scene], ...rest, state: '대기' }])
+    })
+  }
+
+  removeComment(id: string): Promise<void> {
+    return this.serial(() => this.saveComments(this.project.comments.filter((c) => c.id !== id || c.state !== '대기')))
+  }
+
+  // ---------- AI 실행 ----------
+
+  /** 씬 하나의 대기 코멘트를 모두 보낸다. */
+  send(scene: string, tool: AgentTool): Promise<void> {
+    return this.serial(async () => {
+      if (this.live) throw new Error('AI가 다른 씬을 고치고 있습니다. 끝난 뒤 보내 주세요.')
+      this.assertFree(scene)
+      const comments = this.project.comments.filter((c) => c.state === '대기' && c.scenes.includes(scene))
+      const row = this.project.video.scenes.find((s) => s.id === scene)
+      if (!row || comments.length === 0) throw new Error('보낼 코멘트가 없습니다.')
+      this.lastFailure = null
+      const id = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${randomUUID().slice(0, 6)}`
+      const record: RunRecord = { id, scene, file: row.file, tool, state: '실행 중', startedAt: new Date().toISOString(), comments: comments.map((c) => c.id) }
+      const folder = this.runDir(id)
+      const live = this.live = { record, agent: null as AgentRun | null, activity: '준비', stopping: false }
+      let film: { close(): void } | null = null
+      try {
+        await mkdir(join(folder, 'work'), { recursive: true })
+        await writeJson(join(folder, 'run.json'), record)
+        for (const name of COPIED) if (existsSync(join(this.root, name))) await cp(join(this.root, name), join(folder, 'work', name), { recursive: true })
+        film = serveFilm({ work: join(folder, 'work'), bin: join(folder, 'bin'), ...this.film })
+        const before = await jsonHashes(join(folder, 'work'))
+        await this.setComments(record.comments, '실행 중')
+        live.agent = await startAgent({
+          tool, work: join(folder, 'work'), bin: join(folder, 'bin'), log: join(folder, 'output.log'),
+          prompt: promptFor(this.project, scene, row.file, comments),
+          onActivity: (text) => { if (live.activity !== text) { live.activity = text; this.changed() } }
+        })
+        void live.agent.ended.then((end) => this.serial(async () => {
+          film?.close()
+          try {
+            if (end.state === 'done') await this.takeResult(record, before)
+            else await this.giveBack(record, end.state === 'stopped' ? '멈춤' : '실패', end.state === 'failed' ? end.reason : undefined)
+          } catch (error) {
+            await this.giveBack(record, '실패', message(error))
+          } finally {
+            this.live = null
+          }
+        })).catch((error: unknown) => { this.lastFailure = message(error); this.changed() })
+      } catch (error) {
+        film?.close()
+        this.live = null
+        await this.giveBack(record, '실패', message(error))
+      }
+    })
+  }
+
+  async stop(): Promise<void> {
+    // 준비 중이면 AI가 뜬 다음 멈춘다.
+    await this.queue.catch(() => undefined)
+    const live = this.live
+    if (!live) return
+    live.stopping = true
+    this.changed()
+    await live.agent?.stop()
+    await this.serial(async () => undefined)
+  }
+
+  /** 결과를 읽을 수 있고 맡긴 씬만 바뀌었을 때 버전 비교로 넘긴다. */
+  private async takeResult(record: RunRecord, before: Record<string, string>): Promise<void> {
+    const after = await jsonHashes(join(this.runDir(record.id), 'work'))
+    const target = `scenes/${record.file}`
+    const others = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((file) => file !== target && before[file] !== after[file])
+    if (others.length > 0) throw new Error(`AI가 맡기지 않은 파일도 바꿔 결과를 쓰지 않습니다: ${others.join(', ')}`)
+    if (before[target] === after[target]) throw new Error('AI가 씬을 바꾸지 않고 끝냈습니다.')
+    const scene = await this.readWork(record)
+    await this.setRun(record, '검토')
+    await this.setComments(record.comments, '검토')
+    this.reviews.set(record.scene, { record, scene })
+  }
+
+  private async giveBack(record: RunRecord, state: '멈춤' | '실패', reason?: string): Promise<void> {
+    this.lastFailure = reason ?? null
+    await this.setRun(record, state, reason)
+    await this.setComments(record.comments, '대기')
+  }
+
+  // ---------- 승인과 반려 ----------
+
+  approve(scene: string): Promise<void> {
+    return this.serial(async () => {
+      const review = this.review(scene)
+      await this.commit({ [`scenes/${review.record.file}`]: review.scene }, review.record.id)
+      await this.setRun(review.record, '승인')
+      await this.setComments(review.record.comments, '승인')
+      this.reviews.delete(scene)
+    })
+  }
+
+  /** `again`이 있으면 코멘트를 하나 더해 다시 보낼 수 있게 모두 대기로 돌린다. */
+  reject(scene: string, again?: NewComment): Promise<void> {
+    return this.serial(async () => {
+      const { record } = this.review(scene)
+      await this.setRun(record, '반려')
+      const comments = this.project.comments.map((c) => (record.comments.includes(c.id) ? { ...c, state: again ? '대기' as const : '반려' as const } : c))
+      if (again) {
+        const { scene: id, ...rest } = again
+        comments.push({ id: `c-${randomUUID().slice(0, 8)}`, scenes: [id], ...rest, state: '대기' })
+      }
+      await this.saveComments(comments)
+      this.reviews.delete(scene)
+    })
+  }
+
+  // ---------- 안쪽 ----------
+
+  /** 저장은 한 번에 하나씩 한다. 끝나면 화면에 알린다. */
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue.catch(() => undefined).then(work)
+    this.queue = next
+    const tell = (): void => this.changed()
+    next.then(tell, tell)
+    return next
+  }
+
+  private assertFree(scene: string): void {
+    if (this.live?.record.scene === scene) throw new Error('AI가 고치는 씬입니다. 끝나거나 멈춘 뒤 고쳐 주세요.')
+    if (this.reviews.has(scene)) throw new Error('버전 비교를 먼저 끝내 주세요.')
+  }
+
+  private review(scene: string): { record: RunRecord; scene: Scene } {
+    const review = this.reviews.get(scene)
+    if (!review) throw new Error('비교할 버전이 없습니다.')
+    return review
+  }
+
+  private current(file: string): unknown {
+    if (file === 'video.json') return this.project.video
+    const row = this.project.video.scenes.find((s) => `scenes/${s.file}` === file)
+    return this.project.scenes.find((s) => s.id === row?.id) ?? null
+  }
+
+  private async commit(files: Record<string, unknown>, review?: string): Promise<void> {
+    const undo: Undo = { files: Object.fromEntries(Object.keys(files).map((file) => [file, this.current(file)])), review }
+    await this.write(files)
+    this.undos = [...this.undos, undo].slice(-HISTORY_LIMIT)
+  }
+
+  /** 새 씬 파일, video.json, 지울 씬 파일 순서로 써서 도중에 끊겨도 video.json이 없는 파일을 가리키지 않는다. */
+  private async write(files: Record<string, unknown>): Promise<void> {
+    const order = (file: string): number => (files[file] === null ? 2 : file === 'video.json' ? 1 : 0)
+    for (const file of Object.keys(files).sort((a, b) => order(a) - order(b))) {
+      const path = join(this.root, file)
+      if (files[file] !== null) {
+        this.hashes[file] = await saveJson(path, files[file], this.hashes[file] ?? null)
+        continue
+      }
+      if ((await readJson(path)).hash !== this.hashes[file]) throw new Error(`앱 밖에서 바뀐 파일이라 지우지 않았습니다: ${file}`)
+      await rm(path)
+      delete this.hashes[file]
+    }
+    const video = (files['video.json'] ?? this.project.video) as Video
+    const known = new Map(this.project.scenes.map((s) => [s.id, s]))
+    for (const value of Object.values(files)) if (value && 'items' in (value as object)) known.set((value as Scene).id, value as Scene)
+    this.project = { ...this.project, video, scenes: video.scenes.map((row) => known.get(row.id)!) }
+  }
+
+  private async saveComments(comments: Comment[]): Promise<void> {
+    this.hashes['comments.json'] = await saveJson(join(this.root, 'comments.json'), commentsSchema.parse(comments), this.hashes['comments.json'] ?? null)
+    this.project.comments = comments
+  }
+
+  private setComments(ids: string[], state: Comment['state']): Promise<void> {
+    return this.saveComments(this.project.comments.map((c) => (ids.includes(c.id) ? { ...c, state } : c)))
+  }
+
+  private runDir(id: string): string {
+    if (!RUN_ID.test(id)) throw new Error('실행 번호가 올바르지 않습니다.')
+    return join(this.root, 'runs', id)
+  }
+
+  private async readRun(id: string): Promise<RunRecord> {
+    return (await readJson(join(this.runDir(id), 'run.json'))).data as RunRecord
+  }
+
+  private async setRun(record: RunRecord, state: RunState, reason?: string): Promise<void> {
+    record.state = state
+    record.reason = reason
+    await writeJson(join(this.runDir(record.id), 'run.json'), record)
+  }
+
+  private async readWork(record: RunRecord): Promise<Scene> {
+    const { data } = await readJson(join(this.runDir(record.id), 'work', 'scenes', record.file))
+    const parsed = sceneSchema.safeParse(data)
+    if (!parsed.success) throw new Error(`AI가 만든 씬을 읽을 수 없습니다: ${parsed.error.issues[0]?.message ?? ''}`)
+    if (parsed.data.id !== record.scene) throw new Error('AI가 씬 ID를 바꿔 결과를 쓰지 않습니다.')
+    return data as Scene
+  }
+
+  /** 지난번에 비교하지 않은 결과는 이어서 보고, 앱이 꺼져 끊긴 실행의 코멘트는 대기로 돌린다. */
+  private async restoreRuns(): Promise<void> {
+    const ids = await readdir(join(this.root, 'runs')).catch(() => [])
+    for (const id of ids.filter((name) => RUN_ID.test(name)).sort()) {
+      const record = await this.readRun(id).catch(() => null)
+      if (record?.state !== '검토') {
+        if (record?.state === '실행 중') await this.setRun(record, '멈춤')
+        continue
+      }
+      const scene = await this.readWork(record).catch(() => null)
+      if (scene && this.project.scenes.some((s) => s.id === record.scene)) this.reviews.set(record.scene, { record, scene })
+    }
+    const waiting = new Set([...this.reviews.values()].flatMap(({ record }) => record.comments))
+    const lost = this.project.comments.filter((c) => c.state === '실행 중' || (c.state === '검토' && !waiting.has(c.id))).map((c) => c.id)
+    if (lost.length > 0) await this.setComments(lost, '대기')
+  }
+}
+
+const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+const writeJson = (path: string, data: unknown): Promise<void> => writeFile(path, JSON.stringify(data, null, 2) + '\n')
+
+async function jsonHashes(root: string): Promise<Record<string, string>> {
+  const scenes = (await readdir(join(root, 'scenes'))).map((name) => `scenes/${name}`)
+  const files = [...scenes, 'video.json', 'script.json', 'comments.json'].filter((file) => existsSync(join(root, file)))
+  return Object.fromEntries(await Promise.all(files.map(async (file) => [file, (await readFile(join(root, file))).toString('base64')])))
+}
+
+function promptFor(project: Project, sceneId: string, file: string, comments: Comment[]): string {
+  const scene = project.scenes.find((s) => s.id === sceneId)!
+  const number = String(project.video.scenes.findIndex((s) => s.id === sceneId) + 1).padStart(2, '0')
+  const rows = comments.map((c) => {
+    const target = c.item ? `항목 ${c.item}` : '씬 전체'
+    return `- ${target}, ${c.from}~${c.to}밀리초: 「${c.text}」`
+  })
+  return [
+    `픽셀아트 영상의 씬 하나를 코멘트대로 고칩니다. 지금 폴더는 프로젝트의 사본입니다. AGENTS.md가 있으면 먼저 읽습니다.`,
+    `고칠 파일은 scenes/${file} 하나입니다(씬 「${scene.title}」). 다른 파일은 고치지 않습니다.`,
+    `코멘트의 시각은 이 씬이 시작한 때부터 밀리초입니다. 구간은 어디를 말하는지 알려 주는 표시입니다.`,
+    ...rows,
+    `코멘트가 말한 것만 바꾸고 나머지 값, 항목 순서, ID는 그대로 둡니다. 늦추거나 당길 때는 그 이펙트의 at.ms만, 동작의 빠르기는 speed만 바꿉니다.`,
+    `고친 뒤 \`film check\`로 검수하고, \`film still ${number} --at 1.2\`(초)로 뽑은 still.png를 열어 확인합니다. film은 다른 명령과 잇지 말고 그대로 실행합니다.`,
+    `끝나면 무엇을 얼마나 바꿨는지 한 줄로 답합니다.`
+  ].join('\n')
+}

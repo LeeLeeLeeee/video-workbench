@@ -1,0 +1,302 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { checkScene, prepareAssets, type DrawAssets } from '../core/draw'
+import type { AgentTool, Edit, View } from '../preload/api'
+import type { BundleInfo, Comment, Issue, Item, Point, Scene, Transition } from '../shared/types'
+import { Bar } from './Bar'
+import { Compare } from './Compare'
+import { BASE_POSE, commentRange, isAsset, isText, itemName, mergeScenes, moveItem, moveScene, nextId, removeItem, reorderItem, seconds, setAnimation, setLength, withItem } from './model'
+import { LINE_COLOR, Stage, type Tool } from './Stage'
+import { Strip, type Card } from './Strip'
+import { Menu, usePlayback, type MenuAt } from './ui'
+
+const TOOLS: Tool[] = ['선택', '에셋 추가', '텍스트', '라인 드로잉', '코멘트']
+const SPEEDS = [0.5, 0.75, 0.8, 1, 1.25, 1.5, 2]
+const TRANSITIONS: Transition[] = ['컷', '페이드', '디더 디졸브']
+const AGENTS: { id: AgentTool; label: string }[] = [{ id: 'claude', label: 'Claude' }, { id: 'codex', label: 'Codex' }]
+const LISTED = 5
+const PER_PAGE = 8
+
+const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+const base = (path: string): string => path.split('/').at(-1) ?? path
+
+export function App() {
+  const [view, setView] = useState<View | null>(null)
+  const [assets, setAssets] = useState<DrawAssets | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [problem, setProblem] = useState('')
+  const loadAssets = useCallback(async () => setAssets(await prepareAssets(await window.film.assets())), [])
+  const show = useCallback(async (next: View | null) => { if (next) { await loadAssets(); setView(next) } }, [loadAssets])
+  useEffect(() => {
+    const off = window.film.onView(setView)
+    window.film.current().then(show).catch((e: unknown) => setProblem(message(e))).finally(() => setLoaded(true))
+    return off
+  }, [show])
+  const open = (): void => { setProblem(''); window.film.open().then(show).catch((e: unknown) => setProblem(message(e))) }
+  if (!loaded) return null
+  if (!view || !assets) return <main className="empty"><button className="main" onClick={open}>프로젝트 열기</button>{problem && <p role="alert">{problem}</p>}</main>
+  return <Editor key={view.root} view={view} assets={assets} onOpen={open} onAssets={loadAssets} />
+}
+
+function Editor({ view, assets, onOpen, onAssets }: { view: View; assets: DrawAssets; onOpen(): void; onAssets(): Promise<void> }) {
+  const [sceneId, setSceneId] = useState(view.video.scenes[0].id)
+  const index = Math.max(0, view.video.scenes.findIndex((s) => s.id === sceneId))
+  const saved = view.scenes[index]
+  const [draft, setDraft] = useState<Scene | null>(null)
+  const scene = draft?.id === saved.id ? draft : saved
+  const [tool, setTool] = useState<Tool>('선택')
+  const [selected, setSelected] = useState('')
+  const [editing, setEditing] = useState('')
+  const [range, setRange] = useState<[number, number] | null>(null)
+  const [words, setWords] = useState('')
+  const [menu, setMenu] = useState<MenuAt | null>(null)
+  const [comparing, setComparing] = useState(false)
+  const [agent, setAgent] = useState<AgentTool>('claude')
+  const [notice, setNotice] = useState('')
+  const [progress, setProgress] = useState<number | null>(null)
+  const { ms, playing, seek, toggle, pause } = usePlayback([0, scene.ms], false)
+  const review = view.reviews[scene.id]
+  const locked = view.run?.scene === scene.id || Boolean(review)
+
+  /** 실패한 이유는 다음 동작까지 보인다. */
+  const act = useCallback(async (work: Promise<unknown>): Promise<boolean> => {
+    setNotice('')
+    try {
+      await work
+      return true
+    } catch (e) {
+      setNotice(message(e))
+      return false
+    }
+  }, [])
+  const save = useCallback((edit: Edit) => act(window.film.edit(edit)).finally(() => setDraft(null)), [act])
+  const change = (next: Scene): void => { if (next !== saved) { setDraft(next); void save({ scenes: { [next.id]: next } }) } }
+
+  // ---------- 자동 검수 ----------
+  const cache = useRef(new Map<string, Issue[]>())
+  useEffect(() => cache.current.clear(), [assets])
+  const check = useCallback((s: Scene): Issue[] => {
+    const key = JSON.stringify(s)
+    const known = cache.current.get(key)
+    if (known) return known
+    const found = checkScene(s, assets)
+    cache.current.set(key, found)
+    return found
+  }, [assets])
+  const issues = useMemo(() => Object.fromEntries(view.scenes.map((s) => [s.id, check(s)])), [view.scenes, check])
+  const near = playing ? undefined : issues[scene.id].find((i) => Math.abs(i.ms - ms) <= 250)
+
+  // ---------- 씬 상태 ----------
+  const waiting = (id: string): Comment[] => view.comments.filter((c) => c.state === '대기' && c.scenes.includes(id))
+  const cards: Card[] = view.scenes.map((s) => {
+    const count = waiting(s.id).length
+    const extra = { scene: s.id === scene.id ? scene : s, issues: issues[s.id].length }
+    if (view.run?.scene === s.id) return { ...extra, status: '애니메이션 작업 중', tone: 'busy' }
+    if (view.reviews[s.id]) return { ...extra, status: comparing && s.id === scene.id ? '버전 비교 중' : '버전 비교', tone: 'todo' }
+    if (s.id === scene.id && range) return { ...extra, status: '코멘트 작성 중', tone: 'todo' }
+    if (count) return { ...extra, status: `코멘트 ${count}건`, tone: 'todo' }
+    return s.items.length ? { ...extra, status: '완료', tone: 'done' } : { ...extra, status: '빈 씬', tone: 'todo' }
+  })
+  const complete = !range && cards.every((c) => c.tone === 'done')
+
+  // ---------- 씬 고르기와 고치기 ----------
+  const pick = (i: number, at = 0): void => {
+    const next = view.scenes[i]
+    setSceneId(next.id)
+    setSelected('')
+    setRange(null)
+    seek(at)
+    setComparing(Boolean(view.reviews[next.id]))
+  }
+  const sceneMenu = (i: number, x: number, y: number): void => {
+    const row = view.video.scenes[i]
+    const next = view.scenes[i + 1]
+    const busy = (id: string): boolean => view.run?.scene === id || Boolean(view.reviews[id]) || waiting(id).length > 0
+    const ids = view.video.scenes.map((s) => s.id)
+    setMenu({ x, y, items: [
+      { label: '뒤에 씬 추가', act: () => {
+        const id = nextId(ids, 'scene')
+        const { background } = view.scenes[i]
+        const scenes = [...view.video.scenes]
+        scenes.splice(i + 1, 0, { id, file: `${id}.json`, transition: '컷' })
+        void save({ video: { ...view.video, scenes }, scenes: { [id]: { id, title: '새 씬', ms: 4000, items: [], effects: [], ...(background && { background }) } } })
+          .then((ok) => { if (ok) { setSceneId(id); seek(0) } })
+      } },
+      { label: '다음 씬과 합치기', off: !next || busy(row.id) || busy(next.id), act: () => {
+        const scenes = view.video.scenes.filter((s) => s.id !== next.id).map((s) => (s.id === row.id ? { ...s, transition: view.video.scenes[i + 1].transition } : s))
+        void save({ video: { ...view.video, scenes }, scenes: { [row.id]: mergeScenes(view.scenes[i], next), [next.id]: null } }).then(() => setSceneId(row.id))
+      } },
+      { label: '삭제', off: view.scenes.length === 1 || busy(row.id), act: () =>
+        void save({ video: { ...view.video, scenes: view.video.scenes.filter((s) => s.id !== row.id) }, scenes: { [row.id]: null } }).then((ok) => { if (ok && row.id === sceneId) setSceneId(ids[i === 0 ? 1 : i - 1]) }) },
+      ...TRANSITIONS.map((transition) => ({ label: `트랜지션 · ${transition}`, on: row.transition === transition, off: !next,
+        act: () => void save({ video: { ...view.video, scenes: view.video.scenes.map((s) => (s.id === row.id ? { ...s, transition } : s)) } }) }))
+    ] })
+  }
+
+  const itemMenu = (id: string, x: number, y: number): void => {
+    const item = scene.items.find((i) => i.id === id)
+    if (!item) return
+    const place = scene.items.indexOf(item)
+    const overlaps = near?.kind === '겹침' && near.items.includes(id) ? near.items : null
+    setMenu({ x, y, items: [
+      { label: '앞으로', off: place === scene.items.length - 1, act: () => change(reorderItem(scene, id, 1)) },
+      { label: '뒤로', off: place === 0, act: () => change(reorderItem(scene, id, -1)) },
+      ...(isAsset(item) ? [1, 2, 3].map((scale) => ({ label: `크기 ${scale}배`, on: item.scale === scale, act: () => change(withItem(scene, id, (i) => ({ ...i, scale }) as Item)) })) : []),
+      ...(isText(item) ? [{ label: '글자 크게', act: () => change(withItem(scene, id, (i) => (isText(i) ? { ...i, size: i.size + 1 } : i))) },
+        { label: '글자 작게', off: item.size <= 6, act: () => change(withItem(scene, id, (i) => (isText(i) ? { ...i, size: i.size - 1 } : i))) }] : []),
+      ...(overlaps ? [{ label: '겹침 허용', act: () => change({ ...scene, allowOverlap: [...scene.allowOverlap ?? [], [overlaps[0], overlaps[1]]] }) }] : []),
+      { label: '삭제', act: () => { setSelected(''); change(removeItem(scene, id)) } }
+    ] })
+  }
+
+  const popup = (kind: '애니메이션' | '재생 속도' | '좌우 반전', x: number, y: number): void => {
+    const item = scene.items.find((i) => i.id === selected)
+    if (!item || !isAsset(item)) return
+    if (kind === '좌우 반전') return change(withItem(scene, selected, (i) => ({ ...i, flip: !item.flip }) as Item))
+    const items = kind === '재생 속도'
+      ? [...new Set([...SPEEDS, item.speed])].sort((a, b) => a - b).map((speed) => ({ label: `${speed}배`, on: item.speed === speed, act: () => change(withItem(scene, selected, (i) => ({ ...i, speed }) as Item)) }))
+      : Object.keys(assets.assets[item.asset]?.motions ?? {}).map((name) => ({ label: name === BASE_POSE ? '서기' : name, on: item.animation === name, act: () => change(setAnimation(scene, selected, name)) }))
+    setMenu({ x, y, items })
+  }
+
+  const add = (prefix: string, make: (id: string) => Scene): string => {
+    const id = nextId(scene.items.map((i) => i.id), prefix)
+    change(make(id))
+    setSelected(id)
+    setTool('선택')
+    return id
+  }
+  const addText = (center: Point): void => setEditing(add('text', (id) => ({ ...scene, items: [...scene.items, { id, text: '텍스트', center, size: 9, color: LINE_COLOR }] })))
+  const addLine = (line: Point[]): void => {
+    const length = Math.min(350, scene.ms)
+    add('line', (id) => ({ ...scene, items: [...scene.items, { id, line, color: LINE_COLOR }],
+      effects: [...scene.effects, { id: nextId(scene.effects.map((e) => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: Math.round(Math.min(ms, scene.ms - length)) }, ms: length }] }))
+  }
+  const addAsset = (name: string): void => {
+    add('asset', (id) => ({ ...scene, items: [...scene.items, { id, asset: name, animation: BASE_POSE, speed: 1, flip: false, scale: 1, foot: [160, 128] }] }))
+  }
+
+  // ---------- 코멘트 ----------
+  const beginComment = (id: string): void => {
+    pause()
+    setSelected(id)
+    setRange(commentRange(scene, id, ms))
+  }
+  const endComment = (): void => { setRange(null); setWords(''); setSelected('') }
+  const addComment = (): void => {
+    const text = words.trim()
+    if (!range || !text) return
+    void act(window.film.addComment({ scene: scene.id, item: selected, from: range[0], to: range[1], text })).then((ok) => { if (ok) endComment() })
+  }
+  const useTool = (next: Tool): void => {
+    setTool(next)
+    setNotice('')
+    if (next !== '코멘트') endComment()
+    else if (selected && !locked) beginComment(selected)
+  }
+
+  // ---------- 새 버전이 오면 그 씬을 보고 있을 때 바로 비교한다 ----------
+  const hadReview = useRef(Boolean(review))
+  useEffect(() => {
+    if (review && !hadReview.current) { endComment(); setTool('선택'); setComparing(true) }
+    hadReview.current = Boolean(review)
+  }, [review, scene.id])
+
+  useEffect(() => { if (view.failure) setNotice(view.failure) }, [view.failure])
+  useEffect(() => window.film.onExport(setProgress), [])
+  const exportVideo = (): void => {
+    if (progress !== null) return void window.film.cancelExport()
+    setProgress(0)
+    void act(window.film.exportVideo().then((file) => { if (file) setNotice(`${base(file)} 저장함`) })).finally(() => setProgress(null))
+  }
+
+  // ---------- 글쇠 ----------
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined)
+  keys.current = (e) => {
+    if (e.target instanceof HTMLInputElement || menu || comparing && review) return
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+    if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); toggle() }
+    else if (e.key === 'z' && e.metaKey) void act(window.film.undo())
+    else if (e.key === 'Escape') { setSelected(''); useTool('선택') }
+    else if (locked || !selected || range) return
+    else if (step) { e.preventDefault(); change(moveItem(scene, selected, step[0], step[1])) }
+    else if (e.key === 'Backspace' || e.key === 'Delete') { setSelected(''); change(removeItem(scene, selected)) }
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent): void => keys.current(e)
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+
+  const mine = waiting(scene.id)
+  return <>
+    <header className="top">
+      <i className="logo"><svg viewBox="0 0 14 14" width="13"><path d="M3 0l10 7-10 7z" /></svg></i><h1>영상 작업실</h1>
+      <button className="project" title="다른 프로젝트 열기" onClick={onOpen}>/&nbsp;&nbsp; {view.video.title}</button>
+      {view.run ? <><p className="run" role="status"><i />{view.run.tool === 'claude' ? 'Claude' : 'Codex'} {view.run.stopping ? '멈추는 중' : '실행 중'} · 씬 {view.video.scenes.findIndex((s) => s.id === view.run!.scene) + 1} {view.run.activity} · <Minutes since={view.run.startedAt} /></p>
+        <button disabled={view.run.stopping} onClick={() => void act(window.film.stop())}>멈추기</button></>
+        : notice && <p className="notice" role="alert" title={notice}>{notice}</p>}
+      <span className="saved">{draft ? '저장 중' : '저장됨'}</span>
+      <button disabled={!view.canUndo} onClick={() => void act(window.film.undo())}>되돌리기</button>
+      <button className="wide" disabled={progress === null && !complete} title={complete ? '' : '모든 씬이 완료면 켜집니다'} onClick={exportVideo}>{progress === null ? '내보내기' : `${Math.round(progress * 100)}% · 취소`}</button>
+    </header>
+    {comparing && review ? <Compare key={scene.id} before={saved} after={review} assets={assets} issues={check(review).filter((i) => !issues[scene.id].some((old) => old.kind === i.kind && old.items.join() === i.items.join()))}
+      onClose={() => setComparing(false)} onApprove={() => void act(window.film.approve(scene.id)).then(() => setComparing(false))} onReject={() => void act(window.film.reject(scene.id)).then(() => setComparing(false))}
+      onAgain={(text, [from, to]) => void act(window.film.reject(scene.id, { scene: scene.id, item: '', from, to, text })).then(() => { setComparing(false); setTool('코멘트') })} />
+      : <main className="edit">
+        <nav>{TOOLS.map((t) => <button key={t} className={t === tool ? 'on' : ''} disabled={locked && t !== '선택'} onClick={() => useTool(t)}>{t}</button>)}</nav>
+        <Stage scene={scene} ms={ms} transition={view.video.scenes[index].transition} assets={assets} tool={tool} selected={selected} editing={editing} locked={locked} issue={near}
+          badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
+          onText={addText} onLine={addLine} onPopup={popup} onEditing={(id, text) => {
+            if (text !== undefined) change(withItem(scene, editing, (i) => (isText(i) && i.text !== text ? { ...i, text } : i)))
+            setEditing(id)
+          }} />
+        {tool === '에셋 추가' && <Assets assets={assets} onPick={addAsset} onImport={async (bundle) => {
+          let name = ''
+          if (await act(window.film.addAsset(bundle.id).then((n) => { name = n }))) { await onAssets(); addAsset(name) }
+        }} />}
+        {range && <form className="ask" onSubmit={(e) => { e.preventDefault(); addComment() }}>
+          <strong>{itemName(scene, selected)}</strong><small>{seconds(range[0])} – {seconds(range[1])}초</small>
+          <input autoFocus key={selected} aria-label="코멘트" placeholder="고칠 점" value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') endComment() }} />
+          <button className="main" disabled={!words.trim()}>코멘트 추가</button>
+        </form>}
+        {mine.length > 0 && !locked && <aside>
+          <h2>코멘트</h2>
+          {mine.slice(0, LISTED).map((c, i) => <article key={c.id}><header><b>{i + 1}</b><span>{itemName(scene, c.item)}</span>
+            <button aria-label="코멘트 지우기" onClick={() => void act(window.film.removeComment(c.id))}>×</button></header><p title={c.text}>{c.text}</p></article>)}
+          {mine.length > LISTED && <small>외 {mine.length - LISTED}건</small>}
+          <button className={range ? 'send' : 'send main'} disabled={Boolean(view.run)} onClick={() => { endComment(); setTool('선택'); void act(window.film.send(scene.id, agent)) }}>코멘트 {mine.length}건 보내기</button>
+            <div className="agents" role="group" aria-label="AI 고르기">{AGENTS.map(({ id, label }) => <button key={id} aria-pressed={agent === id} className={agent === id ? 'on' : ''} onClick={() => setAgent(id)}>{label}</button>)}</div>
+        </aside>}
+        <Bar scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} onSeek={seek} onToggle={toggle} onRange={setRange}
+          onLength={(length) => { change(setLength(scene, length)); seek(Math.min(ms, length)) }} />
+      </main>}
+    <Strip cards={cards} current={index} assets={assets} onPick={pick} onMenu={sceneMenu} onMove={(from, to) => void save({ video: moveScene(view.video, from, to) })}
+      onRename={(i, title) => void save({ scenes: { [view.scenes[i].id]: { ...view.scenes[i], title } } })}
+      onIssue={(i) => { pick(i, issues[view.scenes[i].id][0].ms); setComparing(false) }} />
+    {menu && <Menu menu={menu} onClose={() => setMenu(null)} />}
+  </>
+}
+
+function Minutes({ since }: { since: string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(timer) }, [])
+  const minutes = Math.floor((now - Date.parse(since)) / 60000)
+  return <>{minutes < 1 ? '1분 미만' : `${minutes}분`}</>
+}
+
+/** 프로젝트에 있는 에셋을 먼저, 이어서 aixel에서 내보낸 묶음을 보인다. */
+function Assets({ assets, onPick, onImport }: { assets: DrawAssets; onPick(name: string): void; onImport(bundle: BundleInfo): void }) {
+  const [bundles, setBundles] = useState<BundleInfo[]>([])
+  const [page, setPage] = useState(0)
+  useEffect(() => { window.film.bundles().then(setBundles, () => setBundles([])) }, [])
+  // 화면을 다 덮는 배경은 항목으로 놓지 않는다.
+  const own = Object.values(assets.assets).filter((a) => Object.values(a.motions).every((m) => m.width < 320)).map((a) => ({ key: a.name, name: a.name, motion: a.motions[BASE_POSE] ?? Object.values(a.motions)[0], act: () => onPick(a.name) }))
+  const more = bundles.filter((b) => !assets.assets[b.name]).map((b) => ({ key: b.id, name: b.name, motion: null, src: b.preview, act: () => onImport(b) }))
+  const all = [...own, ...more]
+  const pages = Math.ceil(all.length / PER_PAGE)
+  return <section className="assets" aria-label="에셋 고르기">
+    {all.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((a) => <button key={a.key} title={a.name} onClick={a.act}>
+      <span style={{ backgroundImage: `url("${a.motion ? a.motion.src : 'src' in a ? a.src : ''}")`, ...(a.motion && { width: a.motion.width, height: a.motion.height, backgroundSize: 'auto 100%' }) }} />{a.name}</button>)}
+    {pages > 1 && <footer><button disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button><button disabled={page === pages - 1} onClick={() => setPage(page + 1)}>›</button></footer>}
+  </section>
+}

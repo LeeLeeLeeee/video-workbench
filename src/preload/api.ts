@@ -1,0 +1,42 @@
+// 화면과 주 프로세스가 주고받는 값. 자료형만 있다.
+import type { Assets, BundleInfo, Comment, Scene, Video } from '../shared/types'
+
+export type AgentTool = 'claude' | 'codex'
+
+export interface View {
+  root: string
+  video: Video
+  scenes: Scene[]
+  comments: Comment[]
+  canUndo: boolean
+  run: { scene: string; tool: AgentTool; activity: string; startedAt: string; stopping: boolean } | null
+  /** 씬마다 승인을 기다리는 새 버전. */
+  reviews: Record<string, Scene>
+  /** 마지막 AI 실행이 실패한 이유. */
+  failure: string | null
+}
+
+/** 바꾼 뒤의 값 전체. null은 씬을 지운다. */
+export interface Edit { video?: Video; scenes?: Record<string, Scene | null> }
+export interface NewComment { scene: string; item: string; from: number; to: number; text: string }
+
+export interface FilmApi {
+  current(): Promise<View | null>
+  open(): Promise<View | null>
+  assets(): Promise<Assets>
+  edit(edit: Edit): Promise<void>
+  undo(): Promise<void>
+  bundles(): Promise<BundleInfo[]>
+  addAsset(bundle: string): Promise<string>
+  addComment(comment: NewComment): Promise<void>
+  removeComment(id: string): Promise<void>
+  send(scene: string, tool: AgentTool): Promise<void>
+  stop(): Promise<void>
+  approve(scene: string): Promise<void>
+  reject(scene: string, again?: NewComment): Promise<void>
+  /** 저장한 파일의 경로. 취소하면 null. */
+  exportVideo(): Promise<string | null>
+  cancelExport(): Promise<void>
+  onView(listener: (view: View) => void): () => void
+  onExport(listener: (fraction: number) => void): () => void
+}

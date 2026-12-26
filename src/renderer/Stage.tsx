@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
+import { drawFrame, type DrawAssets } from '../core/draw'
+import type { Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
+import { Frame } from './Compare'
+import { isAsset, isText, moveItem } from './model'
+
+export const SCALE = 3
+const INK = '#232b44'
+export type Tool = '선택' | '에셋 추가' | '텍스트' | '라인 드로잉' | '코멘트'
+
+const inside = (b: Box, [x, y]: Point): boolean => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1
+/** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
+const straight = ([ax, ay]: Point, [bx, by]: Point): Point => [Math.abs(bx - ax) < 4 ? ax : bx, Math.abs(by - ay) < 4 ? ay : by]
+
+export function Stage({ scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
+  scene: Scene; ms: number; transition: Transition; assets: DrawAssets; tool: Tool; selected: string; editing: string; locked: boolean
+  issue?: Issue; badge?: string
+  onSelect(id: string): void; onMenu(id: string, x: number, y: number): void
+  /** 끄는 동안의 씬. 놓으면 onMove가 저장한다. */
+  onChange(scene: Scene | null): void; onMove(scene: Scene): void
+  onText(at: Point): void; onLine(line: Point[]): void; onEditing(id: string, text?: string): void
+  onPopup(kind: '애니메이션' | '재생 속도' | '좌우 반전', x: number, y: number): void
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const area = useRef<HTMLDivElement>(null)
+  const [boxes, setBoxes] = useState<Box[]>([])
+  const [line, setLine] = useState<LineItem['line'] | null>(null)
+  useEffect(() => { if (canvas.current) setBoxes(drawFrame(canvas.current, scene, Math.min(ms, scene.ms - 1), assets, transition)) }, [scene, ms, assets, transition])
+
+  const point = (e: { clientX: number; clientY: number }): Point => {
+    const { left, top } = area.current!.getBoundingClientRect()
+    return [Math.round((e.clientX - left) / SCALE), Math.round((e.clientY - top) / SCALE)]
+  }
+  const hit = (p: Point): string => boxes.findLast((b) => inside(b, p))?.id ?? ''
+
+  const follow = (move: (p: Point) => void, end: () => void): void => {
+    const onMove = (e: PointerEvent): void => move(point(e))
+    const up = (): void => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', up)
+      end()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', up)
+  }
+
+  const press = (e: Press): void => {
+    if (e.button !== 0) return
+    if (editing && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    const start = point(e)
+    if (tool === '라인 드로잉') {
+      if (locked) return
+      let end = start
+      follow((p) => { end = straight(start, p); setLine([start, end]) }, () => {
+        setLine(null)
+        if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= 4) onLine([start, end])
+      })
+      return
+    }
+    if (tool === '텍스트') {
+      if (!locked) onText(start)
+      return
+    }
+    const id = hit(start)
+    onSelect(id)
+    if (!id || tool === '코멘트' || locked) return
+    let moved: Scene | null = null
+    follow((p) => {
+      const [dx, dy] = [p[0] - start[0], p[1] - start[1]]
+      moved = dx || dy ? moveItem(scene, id, dx, dy) : null
+      onChange(moved)
+    }, () => { if (moved) onMove(moved) })
+  }
+
+  const box = boxes.find((b) => b.id === selected)
+  const item = scene.items.find((i) => i.id === selected)
+  const text = scene.items.find((i) => i.id === editing)
+  const popup = (kind: '애니메이션' | '재생 속도' | '좌우 반전') => (e: { currentTarget: HTMLElement }): void => {
+    const r = e.currentTarget.getBoundingClientRect()
+    onPopup(kind, r.left, r.bottom + 4)
+  }
+  return <div className={`stage tool-${tool === '선택' ? 'pick' : 'mark'}`} ref={area} onPointerDown={press}
+    // 누르자마자 열린 입력 칸의 초점을 브라우저가 빼앗지 않게 한다.
+    onMouseDown={(e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault() }}
+    onContextMenu={(e) => { e.preventDefault(); const id = hit(point(e)); if (id && !locked) { onSelect(id); onMenu(id, e.clientX, e.clientY) } }}
+    onDoubleClick={(e) => { const id = hit(point(e)); const found = scene.items.find((i) => i.id === id); if (tool === '선택' && !locked && found && isText(found)) onEditing(id) }}>
+    <canvas ref={canvas} width={1920} height={1080} aria-label="캔버스" />
+    {issue?.boxes.map((b) => <Frame key={b.id} box={b} tone="bad" scale={SCALE} />)}
+    {issue && <p className="why" role="status">{issue.message}</p>}
+    {box && !editing && <Frame box={box} tone="on" scale={SCALE} />}
+    {box && badge && <b className="badge" style={{ left: (box.x + box.w) * SCALE + 4, top: box.y * SCALE - 4 }}>{badge}</b>}
+    {box && item && isAsset(item) && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
+      style={{ left: Math.min(960 - 100, Math.max(100, (box.x + box.w / 2) * SCALE)), top: Math.max(4, box.y * SCALE - 42) }}>
+      <button title="애니메이션" onClick={popup('애니메이션')}>{item.animation === '기준그림' ? '서기' : item.animation}</button>
+      <button title="재생 속도" onClick={popup('재생 속도')}>{item.speed}배</button>
+      <button title="좌우 반전" aria-label="좌우 반전" aria-pressed={item.flip} onClick={popup('좌우 반전')}>
+        <svg viewBox="0 0 28 18" width="28"><path d="M14 0v18" stroke="#a7a7ad" /><path className={item.flip ? 'empty' : ''} d="M10 3v12H1z" /><path className={item.flip ? '' : 'empty'} d="M18 3v12h9z" /></svg></button>
+    </div>}
+    {text && isText(text) && <input autoFocus className="typing" aria-label="텍스트" defaultValue={text.text} onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
+      style={{ left: text.center[0] * SCALE, top: text.center[1] * SCALE, fontSize: text.size * SCALE }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = text.text; e.currentTarget.blur() } }}
+      onBlur={(e) => onEditing('', e.currentTarget.value.trim() || text.text)} />}
+    {line && <svg className="draft" viewBox="0 0 320 180"><path d={`M${line.map((p) => p.join(' ')).join('L')}`} stroke={INK} fill="none" /></svg>}
+  </div>
+}
+
+export const LINE_COLOR = INK
