@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -39,4 +39,16 @@ test('읽은 뒤 외부에서 바꾼 파일을 보존하고 임시 파일과 잠
     expect(await readFile(file, 'utf8')).toBe(external)
   }
   expect((await readdir(dir)).sort()).toEqual(['02-paths.json', 'video.json'])
+})
+
+test('저장 중 종료된 프로세스의 잠금을 회수해 다시 저장한다', async () => {
+  const dir = await tempProject()
+  const file = join(dir, 'video.json')
+  const hash = await saveJson(file, { title: '처음' }, null)
+  const child = spawnSync(process.execPath, ['-e', 'process.exit(0)'])
+  expect(child.status).toBe(0)
+  await writeFile(file + '.lock', String(child.pid))
+  await saveJson(file, { title: '다시 저장' }, hash)
+  expect((await readJson(file)).data).toEqual({ title: '다시 저장' })
+  expect(await readdir(dir)).toEqual(['video.json'])
 })

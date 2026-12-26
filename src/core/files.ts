@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFileSync, unlinkSync } from 'node:fs'
+import { link, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { commentsSchema, sceneSchema, videoSchema } from '../shared/schema'
 import type { Project } from '../shared/types'
@@ -12,11 +13,38 @@ export async function readJson(path: string): Promise<{data: unknown; hash: stri
   return { data: JSON.parse(bytes.toString('utf8')), hash: hash(bytes) }
 }
 
+function ownerExited(owner: string) {
+  const pid = Number(owner)
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH'
+  }
+}
+
+async function acquireLock(lock: string, tmp: string) {
+  // Publish the PID atomically so a crash cannot leave an empty lock.
+  await writeFile(tmp, String(process.pid), { flag: 'wx' })
+  try {
+    await link(tmp, lock)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    // Keep the stale check and removal in one turn across concurrent saves in this app.
+    if (!ownerExited(readFileSync(lock, 'utf8'))) throw error
+    unlinkSync(lock)
+    await link(tmp, lock)
+  } finally {
+    await rm(tmp, { force: true })
+  }
+}
+
 export async function saveJson(path: string, data: unknown, expectedHash: string | null): Promise<string> {
   const bytes = Buffer.from(JSON.stringify(data, null, 2) + '\n')
   const tmp = path + '.' + randomUUID() + '.tmp'
   const lock = path + '.lock'
-  await writeFile(lock, '', { flag: 'wx' })
+  await acquireLock(lock, tmp)
   try {
     await writeFile(tmp, bytes, { flag: 'wx' })
     const current = await readFile(path).then(hash, (err: NodeJS.ErrnoException) => {
