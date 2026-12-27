@@ -23,7 +23,10 @@ export function nextId(used: Iterable<string>, prefix: string): string {
 export function itemName(scene: Scene, id: string): string {
   const item = scene.items.find((i) => i.id === id)
   const layers = layersOf(scene, id)
-  if (layers.length) return `${layers[0].asset} · 겹 ${layers.length}장`
+  if (layers.length) {
+    const name = layers[0].asset
+    return name.match(/^(.+) · [a-f0-9-]{36}$/)?.[1] ?? `${name} · 겹 ${layers.length}장`
+  }
   if (!item) return '씬 전체'
   if (isAsset(item)) return item.asset
   return isText(item) ? item.text : '라인'
@@ -52,7 +55,14 @@ export function resizeBackground(scene: Scene, id: string, assets: Assets, fit: 
   }) }
 }
 
-export function placeBackground(scene: Scene, asset: Asset, id: string, assets: Assets = {}): Scene {
+export function placeBackground(scene: Scene, asset: Asset, id: string, assets: Assets = {}, replace?: string): Scene {
+  if (asset.room) {
+    const [x, y] = asset.room.first
+    const room: AssetItem = { id, asset: asset.name, animation: BASE_POSE, background: id, depth: 1,
+      scale: 1, speed: 1, flip: false, foot: [-x, -y] }
+    if (replace) return withItem(scene, replace, i => ({ ...i, asset: room.asset, foot: room.foot }))
+    return { ...scene, items: drawOrder([...scene.items, room], assets) }
+  }
   const layers = asset.layers ?? [{ id: BASE_POSE, speed: 0 }]
   const used = itemKeys(scene)
   const items = [...scene.items]

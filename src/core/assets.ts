@@ -1,3 +1,4 @@
+import { readFilmRoom } from './filmRoom'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
@@ -37,6 +38,7 @@ const sheet = z.object({
 })
 
 async function readBundle(dir: string) {
+  if (existsSync(join(dir, 'room.json'))) return readFilmRoom(dir)
   const raw = await readFile(join(dir, 'export.json'))
   const meta = manifest.parse(JSON.parse(raw.toString()))
   const files = new Map<string, Buffer>()
@@ -122,6 +124,7 @@ async function catalog(libraryRoot: string) {
   for (const game of await folders(join(libraryRoot, 'exports-by-game'))) dirs.push(...await folders(game))
   for (const dir of dirs) {
     try {
+      if (existsSync(join(dir, 'room.json'))) continue
       const { info, version } = await readBundle(dir)
       if ((result.get(info.id)?.version ?? -1) < version) result.set(info.id, { info, dir, version })
     } catch {
@@ -162,8 +165,9 @@ async function stage(dir: string, files: Map<string, Buffer>) {
   }
 }
 
-export async function importBundle(root: string, bundleDir: string): Promise<Asset> {
+export async function importBundle(root: string, bundleDir: string, revision?: string): Promise<Asset> {
   const { asset, files } = await readBundle(bundleDir)
+  if (revision && asset.revision !== revision) throw new Error('방이 바뀌었습니다. 다시 골라 주세요.')
   const dir = join(root, 'assets')
   await mkdir(dir, { recursive: true })
   if ((await loadAssets(root))[asset.name]) throw new Error('이미 있는 에셋입니다. ' + asset.name)

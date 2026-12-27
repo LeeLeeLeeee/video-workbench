@@ -264,6 +264,47 @@ export function wrapText(text: string, measure: (s: string) => number, width: nu
   return rows
 }
 
+// 방은 선택과 저장에는 한 항목이다. 그릴 때만 담과 소품 사이에 인물을 끼운다.
+export function roomOrder(items: ResolvedItem[], scene: Scene, assets: Assets, v: View, ms: number) {
+  if (!items.some(i => 'asset' in i && i.background && assets[i.asset]?.room && ms >= (i.from ?? 0) && ms < (i.to ?? Infinity))) return items
+  const back: ResolvedItem[] = [], front: ResolvedItem[] = [], overlay: ResolvedItem[] = []
+  const middle: { item: ResolvedItem; y: number }[] = []
+  const origin = corner(v)
+  let sorted = false
+  for (const item of items) {
+    if (!('asset' in item)) { overlay.push(item); continue }
+    const asset = assets[item.asset]
+    if (!item.background) {
+      if (asset?.portrait) overlay.push(item)
+      else middle.push({ item, y: item.foot[1] + shift(scene, item.id, ms)[1] })
+      continue
+    }
+    if (!asset?.room) {
+      const group = asset?.layers?.find(l => l.id === item.animation)?.front ? front : back
+      group.push(item)
+      continue
+    }
+    back.push(item)
+    if (ms < (item.from ?? 0) || ms >= (item.to ?? Infinity)) continue
+    const delta = shift(scene, item.id, ms)
+    for (const { file, at, speed, repeat, plane } of asset.room.layers) {
+      const position = (i: number) => {
+        const x = at[i] + (1 - speed) * (origin[i] - item.foot[i] - delta[i])
+        return item.foot[i] + Math.sign(x) * Math.round(Math.abs(x))
+      }
+      const layer: AssetItem = { ...item, animation: file, foot: [position(0), position(1)], tile: repeat === 'x' }
+      if (plane === 'back') back.push(layer)
+      else if (plane === 'front') front.push(layer)
+      else {
+        sorted = true
+        middle.push({ item: layer, y: plane + item.foot[1] + delta[1] })
+      }
+    }
+  }
+  if (sorted) middle.sort((a, b) => a.y - b.y)
+  return [...back, ...middle.map(m => m.item), ...front, ...overlay]
+}
+
 interface TextSample { id: string; dim: number; lines: Box[] }
 
 function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: CanvasRenderingContext2D,
@@ -282,15 +323,22 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       else drawSpeedLines(small!, e, ms, v)
     }
   }
-  for (const item of drawOrder(scene.items, a.assets)) {
+  const items = drawOrder(scene.items, a.assets)
+  for (const item of small ? roomOrder(items, scene, a.assets, v, ms) : items) {
     const { id } = item
-    drawExtras(id)
+    const room = 'asset' in item && item.background && a.assets[item.asset]?.room
+    const part = room && item.animation !== '기준그림'
+    if (!part) drawExtras(id)
     if (ms < (item.from ?? 0) || ms >= (item.to ?? Infinity)) continue
     const s = styleAt(scene, id, ms)
     if (!s.show || !s.line) continue
     if ('asset' in item) {
       const [ox, oy] = corner(v, item.depth)
-      if (small) drawGhosts(small, scene, item, ms, a, ox, oy)
+      if (room && !part) {
+        push(id, item.foot[0] + s.dx - ox, item.foot[1] + s.dy - oy, ...room.size)
+        continue
+      }
+      if (small && !part) drawGhosts(small, scene, item, ms, a, ox, oy)
       const now = pose(scene, item, ms, a)
       if (!now?.cut.right) continue
       const { motion: { foot, width }, cut } = now
@@ -300,13 +348,14 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       const [l, t, r, b] = face ? [face[0], face[1], face[0] + face[2], face[1] + face[3]] : [cut.left, cut.top, cut.right, cut.bottom]
       const xs = item.flip ? [foot[0] - r, foot[0] - l] : [l - foot[0], r - foot[0]]
       const ys = [t - foot[1], b - foot[1]]
-      if (item.tile) push(id, 0, y + ys[0] * k, v.w, (ys[1] - ys[0]) * k)
-      else if (s.turn) {
+      if (part && (y >= v.h || y + cut.bottom <= 0 || !item.tile && (x >= v.w || x + width <= 0))) continue
+      if (!part && item.tile) push(id, 0, y + ys[0] * k, v.w, (ys[1] - ys[0]) * k)
+      else if (!part && s.turn) {
         const cos = Math.cos(rad(s.turn)) * k, sin = Math.sin(rad(s.turn)) * k * (item.flip ? -1 : 1)
         const cx = xs.flatMap(u => ys.map(w => u * cos - w * sin)), cy = xs.flatMap(u => ys.map(w => u * sin + w * cos))
         const left = Math.floor(Math.min(...cx)), top = Math.floor(Math.min(...cy))
         push(id, x + left, y + top, Math.ceil(Math.max(...cx)) - left, Math.ceil(Math.max(...cy)) - top)
-      } else push(id, x + xs[0] * k, y + ys[0] * k, (xs[1] - xs[0]) * k, (ys[1] - ys[0]) * k)
+      } else if (!part) push(id, x + xs[0] * k, y + ys[0] * k, (xs[1] - xs[0]) * k, (ys[1] - ys[0]) * k)
       if (!small) continue
       const step = Math.max(1, Math.round(width * k))
       const first = item.tile ? x - Math.ceil((x + step) / step) * step : x

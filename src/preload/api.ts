@@ -1,5 +1,5 @@
 // 화면과 주 프로세스가 주고받는 값. 자료형만 있다.
-import type { Assets, BundleInfo, Comment, Scene, SoundLibrary, SoundSamples, Video } from '../shared/types'
+import type { Asset, FilmRoom, Assets, BundleInfo, Comment, Scene, SoundLibrary, SoundSamples, Video } from '../shared/types'
 
 export type AgentTool = 'claude' | 'codex'
 
@@ -42,6 +42,9 @@ export interface FilmApi {
   pickSound(): Promise<PickedSound | null>
   edit(edit: Edit): Promise<void>
   undo(): Promise<boolean>
+  rooms(): Promise<{ rooms: FilmRoom[]; errors: string[] }>
+  previewRoom(id: string): Promise<Asset>
+  addRoom(id: string, revision: string): Promise<string>
   bundles(): Promise<BundleInfo[]>
   addAsset(bundle: string): Promise<string>
   replaceAsset(name: string, id: string, revision: string): Promise<void>

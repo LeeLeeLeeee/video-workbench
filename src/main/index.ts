@@ -1,3 +1,4 @@
+import { listRooms, readFilmRoom, roomDirectory } from '../core/filmRoom'
 import { app, BrowserWindow, dialog, ipcMain, nativeImage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -20,6 +21,7 @@ let exporting: AbortController | null = null
 
 const film = { program: process.execPath, script: join(__dirname, 'film.js') }
 /** aixel이 확정한 에셋을 내보내는 곳. 읽기만 한다. */
+const roomRoot = process.env.FILM_ROOMS || join(homedir(), '.workbench', 'film-rooms')
 const library = process.env.AIXEL_LIBRARY ?? join(homedir(), 'agent-lab', 'aixel-library')
 const lastFile = (): string => join(app.getPath('userData'), 'last-project')
 
@@ -123,6 +125,9 @@ const handlers: { [K in Exclude<keyof FilmApi, 'onView' | 'onExport'>]: FilmApi[
   },
   edit: (edit: Edit) => need().edit(edit),
   undo: () => need().undo(),
+  rooms: () => listRooms(roomRoot),
+  previewRoom: async id => (await readFilmRoom(await roomDirectory(roomRoot, id))).asset,
+  addRoom: async (id, revision) => need().addAsset(await roomDirectory(roomRoot, id), revision),
   bundles: () => listBundles(library),
   replaceAsset: async (name, id, revision) => need().replaceAsset(name, await bundleDirectory(library, id), revision),
   async addAsset(id) {

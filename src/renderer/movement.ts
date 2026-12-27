@@ -129,7 +129,8 @@ export function* cameraGapSteps(source: Scene, assets: Assets): Generator<void, 
       const gap = Math.max(...gaps)
       if (gap <= worst) continue
       worst = gap
-      message = `${i.asset} · ${i.animation} 겹 ${['위', '아래', '왼쪽', '오른쪽'][gaps.indexOf(gap)]}에 ${gap}px 부족`
+      const label = assets[i.asset]?.room?.room ?? `${i.asset} · ${i.animation} 겹`
+      message = `${label} ${['위', '아래', '왼쪽', '오른쪽'][gaps.indexOf(gap)]}에 ${gap}px 부족`
     }
   }
   return message

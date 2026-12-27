@@ -133,7 +133,21 @@ export interface Motion {
   loop: boolean
   foot: Point
 }
+export interface FilmRoom {
+  id: string
+  key: string
+  game: string
+  room: string
+  sent: number
+  edition: number
+  view: 'side' | 'top-down' | 'quarter'
+  size: Point
+  first: Point
+  notes: string[]
+  layers: { file: string; at: Point; plane: number | 'back' | 'front'; speed: number; repeat?: 'x'; durations?: number[] }[]
+}
 export interface Asset {
+  room?: FilmRoom
   layers?: { id: string; speed: number; repeat?: 'x'; front?: boolean }[]
   portrait?: { face: [number, number, number, number]; bottom: number; facing: 'left' | 'right' | 'front' }
   id: string

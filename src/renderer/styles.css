@@ -247,3 +247,16 @@ textarea.typing { font-family: inherit; border: none; resize: none; user-select:
 .path span { padding: 0 14px; line-height: 30px; white-space: nowrap; color: var(--blue); border-right: 1px solid var(--edge); }
 .why.gap { top: auto; bottom: 54px; }
 .track span.caption-bar { line-height: 18px; }
+
+.assets > header, .room-pick { grid-column: 1 / -1; }
+.assets > header { display: flex; gap: 8px; border-bottom: 1px solid var(--edge); }
+.assets > header button { border: 0; border-radius: 0; background: transparent; }
+.assets > header button.on { border-bottom: 2px solid var(--act); }
+.room-pick { display: grid; gap: 12px; padding: 6px; }
+.room-list { display: grid; gap: 6px; max-height: 258px; overflow: auto; scrollbar-color: var(--edge) transparent; }
+.room-list button { text-align: left; white-space: normal; height: auto; padding: 12px; overflow-wrap: anywhere; }
+.room-list img { float: left; width: 108px; height: 60px; object-fit: contain; margin-right: 14px; image-rendering: pixelated; }
+.room-list strong, .room-list small { display: block; line-height: 1.75; }
+.room-list small, .room-pick p { color: #c5c5ca; font-size: 13px; line-height: 1.6; }
+.room-pick p[role] { color: var(--bad); }
+.room-pick footer { justify-content: flex-end; }

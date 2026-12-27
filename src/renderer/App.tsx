@@ -7,8 +7,9 @@ import type { AgentTool, Edit, View } from '../preload/api'
 import { replacementProblems } from '../shared/replacement'
 import { outsideScene, resolveScene } from '../shared/time'
 import { drawOrder, layersOf } from '../shared/background'
-import type { Asset, BundleInfo, Comment, Item, Point, Project, Scene, SoundSamples, Transition } from '../shared/types'
+import type { Asset, BundleInfo, Comment, FilmRoom, Item, Point, Project, Scene, SoundSamples, Transition } from '../shared/types'
 import { listen } from './audio'
+import { RoomPicker, type RoomPreview } from './RoomPicker'
 import { Portrait } from './PortraitPanel'
 import { caption, dialogue, placeFace, resizeAsset, splitFace } from './portrait'
 import { splitCaption } from './captionTime'
@@ -73,6 +74,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   const saved = view.scenes[index]
   const [draft, setDraft] = useState<Scene | null>(null)
   const scene = draft?.id === saved.id ? draft : saved
+  const [preview, setPreview] = useState<RoomPreview>()
   const [tool, setTool] = useState<Tool>('선택')
   const [selected, setSelected] = useState('')
   const [pathId, setPathId] = useState('')
@@ -212,8 +214,10 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     const item = scene.items.find((i) => i.id === id)
     if (!item) return
     if (isAsset(item) && item.background) return setMenu({ x, y, items: [
-      { label: '화면에 맞춤', act: () => change(resizeBackground(scene, id, assets.assets, true)) },
-      { label: '원래 크기', act: () => change(resizeBackground(scene, id, assets.assets, false)) },
+      ...(assets.assets[item.asset]?.room ? [] : [
+        { label: '화면에 맞춤', act: () => change(resizeBackground(scene, id, assets.assets, true)) },
+        { label: '원래 크기', act: () => change(resizeBackground(scene, id, assets.assets, false)) }
+      ]),
       { label: '배경 묶음 삭제', act: () => { setSelected(''); change(removeItem(scene, id)) } }
     ] })
     const setSize = (size: number) => change(withItem(scene, id, i => isText(i) ? { ...i, size } : i))
@@ -246,8 +250,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     setMenu({ x, y, items })
   }
 
-  const add = (prefix: string, make: (id: string) => Scene): string => {
-    const id = nextId(itemKeys(scene), prefix)
+  const add = (prefix: string, make: (id: string) => Scene, id = nextId(itemKeys(scene), prefix)): string => {
     const next = make(id)
     change(prefix === 'bg' ? next : { ...next, items: drawOrder(next.items, assets.assets) })
     setSelected(id)
@@ -297,10 +300,14 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     add('line', (id) => ({ ...scene, items: [...scene.items, { id, line, color: LINE_COLOR }],
       effects: [...scene.effects, { id: nextId(scene.effects.map((e) => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: Math.round(Math.min(ms, scene.ms - length)) }, ms: length }] }))
   }
+  const timedItems = useMemo(() => resolveScene(scene).items, [scene])
+  const activeRoom = timedItems.find(i => 'asset' in i && i.background && assets.assets[i.asset]?.room
+    && (i.from ?? 0) <= Math.min(ms, scene.ms - 1) && (i.to ?? Infinity) > Math.min(ms, scene.ms - 1))
   const addAsset = (name: string, loaded = assets, guided = false): void => {
     const asset = loaded.assets[name]
     if (asset?.kind === 'background') {
-      add('bg', id => placeBackground(scene, asset, id, assets.assets))
+      const replace = asset.room ? activeRoom?.id : undefined
+      add('bg', id => placeBackground(scene, asset, id, assets.assets, replace), replace)
       return
     }
     const place = asset?.portrait ? placeFace(asset, '가운데') : { scale: 1, flip: false, foot: toScene(scene, ms, [160, 128]) }
@@ -314,6 +321,20 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     })
   }
 
+  const importRoom = async (asset: Asset) => {
+    pause()
+    setImporting(true)
+    setNotice('')
+    try {
+      if (assets.assets[asset.name]?.room?.id === asset.id) return addAsset(asset.name)
+      const name = await window.film.addRoom(asset.id, asset.revision)
+      addAsset(name, await onAssets())
+    } catch (e) {
+      setNotice(message(e))
+    } finally {
+      setImporting(false)
+    }
+  }
   const importAsset = async (bundle: BundleInfo, guided = false) => {
     pause()
     setImporting(true)
@@ -401,6 +422,9 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     return () => window.removeEventListener('keydown', on)
   }, [])
 
+  const showing = tool === '에셋 추가' && !locked && preview
+  const stage = useMemo(() => showing ? placeBackground(scene, showing.asset, nextId(itemKeys(scene), 'bg'), assets.assets, activeRoom?.id) : scene,
+    [scene, showing, assets, activeRoom?.id])
   const mine = waiting(scene.id)
   const outside = mine.filter(c => outsideScene(c, scene))
   const firstOutside = useRef<HTMLElement>(null)
@@ -425,8 +449,8 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
         {face && !locked && (selected === face.id || scene.items.some(i => i.id === selected && isText(i))) &&
           <Portrait key={face.asset} scene={scene} item={face} asset={assets.assets[face.asset]} ms={ms} change={change}
             move={scene.items.some(i => isAsset(i) && i.id !== face.id && assets.assets[i.asset]?.kind === 'character') ? moveFace : undefined} />}
-        <Stage scene={scene} ms={path?.at.ms ?? ms} transition={path ? '컷' : view.video.scenes[index].transition}
-          path={path} pickPath={pickPath} menu={setMenu} assets={assets} tool={tool} selected={selected} editing={editing} locked={locked} issue={path ? undefined : near}
+        <Stage scene={stage} ms={path?.at.ms ?? ms} transition={path ? '컷' : view.video.scenes[index].transition}
+          path={path} pickPath={pickPath} menu={setMenu} assets={showing ? showing.draw : assets} tool={tool} selected={selected} editing={editing} locked={locked || !!showing} issue={path || showing ? undefined : near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
           paletteScene={playing ? undefined : scene} low={!draft && issues[index].some(i => i.kind === '묻힘' && i.items.includes(selected))}
           onSplit={split ? () => { change(split.scene); setSelected(split.id); setEditing(split.id) } : undefined}
@@ -435,7 +459,9 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
             if (text !== undefined && current && isText(current) && current.text !== text) change(withItem(scene, editing, () => ({ ...current, text })))
             setEditing(id)
           }} />
-        {tool === '에셋 추가' && <Assets assets={assets} scenes={view.scenes} onPick={addAsset} onReplaced={async name => {
+        {tool === '에셋 추가' && !locked && <Assets key={scene.id} assets={assets} scenes={view.scenes} onPick={addAsset}
+          current={activeRoom && 'asset' in activeRoom ? assets.assets[activeRoom.asset]?.room : undefined}
+          preview={preview} show={setPreview} confirm={importRoom} cancel={() => useTool('선택')} onReplaced={async name => {
           await onAssets()
           useTool('선택')
           setNotice(`‘${name}’ 에셋을 새 판으로 교체했습니다.`)
@@ -489,16 +515,29 @@ function Minutes({ since }: { since: string }) {
 }
 
 /** 프로젝트에 있는 에셋을 먼저, 이어서 aixel에서 내보낸 묶음을 보인다. */
-function Assets({ assets, scenes, onPick, onImport, onReplaced }: { assets: DrawAssets; scenes: Scene[]; onPick(name: string): void; onImport(bundle: BundleInfo): void; onReplaced(name: string): Promise<void> }) {
+function Assets({ assets, scenes, onPick, onImport, onReplaced, current, ...picker }: {
+  assets: DrawAssets; scenes: Scene[]; onPick(name: string): void; onImport(bundle: BundleInfo): void; onReplaced(name: string): Promise<void>
+  current?: FilmRoom; preview?: RoomPreview; show(next?: RoomPreview): void; confirm(asset: Asset): void; cancel(): void
+}) {
+  const [roomsOpen, setRoomsOpen] = useState(false)
+  const [sent, setSent] = useState<{ rooms: FilmRoom[]; errors: string[] }>({ rooms: [], errors: [] })
+  useEffect(() => {
+    void window.film.rooms().then(setSent, e => setSent({ rooms: [], errors: [message(e)] }))
+  }, [])
+  const saved = Object.values(assets.assets).flatMap(a => a.room && !sent.rooms.some(r => r.id === a.id) ? [a.room] : [])
+  const rooms = [...sent.rooms, ...saved]
   const [bundles, setBundles] = useState<BundleInfo[]>([])
   const [choices, setChoices] = useState<BundleInfo[]>([])
   const [page, setPage] = useState(0)
   useEffect(() => { window.film.bundles().then(setBundles, () => setBundles([])) }, [])
-  const own = Object.values(assets.assets).filter((a) => a.kind === 'background' || Object.values(a.motions).every((m) => m.width < 320)).map((a) => ({ key: a.name, name: a.name, count: a.layers?.length, motion: a.motions[BASE_POSE] ?? Object.values(a.motions)[0], act: () => onPick(a.name) }))
+  const own = Object.values(assets.assets).filter(a => !a.room && (a.kind === 'background' || Object.values(a.motions).every(m => m.width < 320))).map((a) => ({ key: a.name, name: a.name, count: a.layers?.length, motion: a.motions[BASE_POSE] ?? Object.values(a.motions)[0], act: () => onPick(a.name) }))
   const more = bundles.filter((b) => !assets.assets[b.name]).map((b) => ({ key: b.id, name: b.name, count: b.kind === 'background' ? b.animations.length - 1 : 0, motion: null, src: b.preview, act: () => onImport(b) }))
   const all = [...own, ...more]
   const pages = Math.ceil(all.length / PER_PAGE)
   return <section className="assets" aria-label="에셋 고르기">
+    <header><button className={!roomsOpen ? 'on' : ''} onClick={() => setRoomsOpen(false)}>에셋</button>
+      <button className={roomsOpen ? 'on' : ''} onClick={() => setRoomsOpen(true)}>게임의 방　{rooms.length}</button></header>
+    {roomsOpen ? <RoomPicker rooms={rooms} errors={sent.errors} assets={assets} current={current} {...picker} /> : <>
     {all.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(a => {
       const versions = a.motion ? bundles.filter(b => b.name === a.name && b.revision !== assets.assets[a.name].revision) : []
       return <div key={a.key}>
@@ -509,6 +548,7 @@ function Assets({ assets, scenes, onPick, onImport, onReplaced }: { assets: Draw
     })}
     {choices.length > 0 && <Replacement current={assets.assets[choices[0].name]} choices={choices} scenes={scenes} cancel={() => setChoices([])} done={onReplaced} />}
     {pages > 1 && <footer><button disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button><button disabled={page === pages - 1} onClick={() => setPage(page + 1)}>›</button></footer>}
+    </>}
   </section>
 }
 

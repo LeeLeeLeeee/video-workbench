@@ -108,6 +108,7 @@ export function Stage({ path, pickPath, menu, scene, ms, transition, assets, too
 
   const box = boxes.find((b) => b.id === selected)
   const item = scene.items.find((i) => i.id === selected)
+  const room = item && isAsset(item) && assets.assets[item.asset]?.room
   const paletteItem = colors && paletteScene?.items.find(i => i.id === selected)
   const text = scene.items.find((i) => i.id === editing)
   const popup = (kind: '애니메이션' | '재생 속도' | '좌우 반전') => (e: { currentTarget: HTMLElement }): void => {
@@ -125,7 +126,7 @@ export function Stage({ path, pickPath, menu, scene, ms, transition, assets, too
     {issue?.boxes.map((b) => <Frame key={b.id} box={b} tone="bad" scale={SCALE} />)}
     {issue && <p className="why" role="status">{issue.message}</p>}
     {item && isAsset(item) && item.background && !issue && !locked && tool === '선택' &&
-      <b className="why" style={{ color: "var(--act)" }}>{item.asset} · 겹 {scene.items.filter(i => isAsset(i) && i.background === item.background).length}장</b>}
+      <b className="why" style={{ color: "var(--act)" }}>{room ? `${room.room} · ${room.game} · ${room.edition}판` : `${item.asset} · 겹 ${scene.items.filter(i => isAsset(i) && i.background === item.background).length}장`}</b>}
     {box && !editing && !(item && isAsset(item) && item.background) && <Frame box={box} tone="on" scale={SCALE} />}
     {box && badge && <b className="badge" style={{ left: Math.max(18, Math.min(942, (box.x + box.w) * SCALE + 4)), top: Math.max(18, Math.min(522, box.y * SCALE - 4)) }}>{badge}</b>}
     {!path && box && item && isAsset(item) && !item.background && !assets.assets[item.asset]?.portrait && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}

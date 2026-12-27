@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { FilmApi } from './api'
 
-const CALLS = ['current', 'open', 'start', 'examples', 'folder', 'create', 'cover', 'forget', 'assets', 'samples', 'pickSound', 'edit', 'undo', 'bundles', 'addAsset', 'replaceAsset', 'addComment', 'removeComment', 'send', 'stop', 'approve',
+const CALLS = ['current', 'open', 'start', 'examples', 'folder', 'create', 'cover', 'forget', 'assets', 'samples', 'pickSound', 'edit', 'undo', 'rooms', 'previewRoom', 'addRoom', 'bundles', 'addAsset', 'replaceAsset', 'addComment', 'removeComment', 'send', 'stop', 'approve',
   'reject', 'saveStill', 'exportVideo', 'cancelExport'] as const
 
 /** ipcMain.handle의 오류 문구 앞에 붙는 말을 떼고 이유만 남긴다. */

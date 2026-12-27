@@ -181,9 +181,9 @@ export class Session {
     })
   }
 
-  addAsset(bundle: string): Promise<string> {
+  addAsset(bundle: string, revision?: string): Promise<string> {
     return this.serial(async () => {
-      const asset = await importBundle(this.root, bundle)
+      const asset = await importBundle(this.root, bundle, revision)
       this.project.assets = { ...this.project.assets, [asset.name]: asset }
       return asset.name
     })
