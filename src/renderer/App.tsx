@@ -10,6 +10,7 @@ import type { Asset, BundleInfo, Comment, Issue, Item, Point, Project, Scene, So
 import { listen } from './audio'
 import { Portrait } from './PortraitPanel'
 import { caption, dialogue, placeFace, splitFace } from './portrait'
+import { splitCaption } from './captionTime'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
 import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, seconds, setAnimation, setLength, trimForMerge, withBackground, withItem } from './model'
@@ -231,6 +232,9 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
     return id
   }
   const portraits = scene.items.filter(isAsset).filter(i => assets.assets[i.asset]?.portrait)
+  const selectedText = scene.items.find(i => i.id === selected)
+  const captionItem = !locked && tool === '선택' && selectedText && isText(selectedText) ? selectedText : undefined
+  const split = captionItem && !editing && !playing && splitCaption(scene, captionItem, ms)
   const face = portraits.find(i => i.id === selected) ?? portraits.at(-1)
   const addText = (center: Point): void => {
     const range = face && dialogue(scene, ms)
@@ -349,6 +353,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
             move={scene.items.some(i => isAsset(i) && i.id !== face.id && assets.assets[i.asset]?.kind === 'character') ? moveFace : undefined} />}
         <Stage scene={scene} ms={ms} transition={view.video.scenes[index].transition} assets={assets} tool={tool} selected={selected} editing={editing} locked={locked} issue={near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
+          onSplit={split ? () => { change(split.scene); setSelected(split.id); setEditing(split.id) } : undefined}
           onText={addText} onLine={addLine} onPopup={popup} onEditing={(id, text) => {
             if (text !== undefined) change(withItem(scene, editing, (i) => (isText(i) && i.text !== text ? { ...i, text } : i)))
             setEditing(id)
@@ -374,7 +379,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
           <button className={range ? 'send' : 'send main'} disabled={Boolean(view.run)} onClick={() => { endComment(); setTool('선택'); void act(window.film.send(scene.id, agent)) }}>코멘트 {mine.length}건 보내기</button>
             <div className="agents" role="group" aria-label="AI 고르기">{AGENTS.map(({ id, label }) => <button key={id} aria-pressed={agent === id} className={agent === id ? 'on' : ''} onClick={() => setAgent(id)}>{label}</button>)}</div>
         </aside>}
-        <Bar scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} tall={sounding} onSeek={seek} onToggle={toggle} onRange={setRange}
+        <Bar words={captionItem} portraits={portraits.map(i => i.id)} onWords={setSelected} scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} tall={sounding} onSeek={seek} onToggle={toggle} onRange={setRange}
           onDraft={setDraft} onSave={change} onMenu={setMenu}
           onLength={(length) => { change(setLength(scene, length)); seek(Math.min(ms, length)) }} />
         <button className={sounding ? 'sounding on' : 'sounding'} aria-pressed={sounding} onClick={() => { setSounding(!sounding); setClip('') }}>소리</button>

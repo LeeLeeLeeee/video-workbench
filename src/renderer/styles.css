@@ -205,3 +205,10 @@ textarea.typing { font-family: inherit; border: none; resize: none; user-select:
 .poses:has(button:nth-child(5)):not(:has(button:nth-child(7))) svg { height: 42px; }
 .portrait .pages { display: flex; align-items: center; justify-content: space-between; }
 .portrait .pages button { width: 30px; height: 24px; }
+
+.caption-bar { position: absolute; top: 2px; height: 20px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: 12px; font-weight: 400; color: var(--dim); background: #2a2a2d; border: 1px solid #55555a; border-radius: 3px; }
+.caption-bar.on { color: var(--fg); font-weight: 600; background: #5a3022; border-color: var(--act); }
+.grip.caption { z-index: 2; top: 0; height: 24px; width: 9px; }
+.grip.linked { background: var(--blue); }
+.caption-bar ~ .head { z-index: 3; top: -1px; width: 3px; height: 26px; margin-left: -1px; border-radius: 1px; box-shadow: 0 0 0 1px var(--black); }
+.caption-bar ~ .end { right: -14px; }

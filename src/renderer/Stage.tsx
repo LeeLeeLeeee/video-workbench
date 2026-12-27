@@ -13,9 +13,10 @@ const inside = (b: Box, [x, y]: Point): boolean => x >= b.x - 1 && x <= b.x + b.
 /** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
 const straight = ([ax, ay]: Point, [bx, by]: Point): Point => [Math.abs(bx - ax) < 4 ? ax : bx, Math.abs(by - ay) < 4 ? ay : by]
 
-export function Stage({ scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
+export function Stage({ scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
   scene: Scene; ms: number; transition: Transition; assets: DrawAssets; tool: Tool; selected: string; editing: string; locked: boolean
   issue?: Issue; badge?: string
+  onSplit?(): void
   onSelect(id: string): void; onMenu(id: string, x: number, y: number): void
   /** 끄는 동안의 씬. 놓으면 onMove가 저장한다. */
   onChange(scene: Scene | null): void; onMove(scene: Scene): void
@@ -103,6 +104,12 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
       <button title="좌우 반전" aria-label="좌우 반전" aria-pressed={item.flip} onClick={popup('좌우 반전')}>
         <svg viewBox="0 0 28 18" width="28"><path d="M14 0v18" stroke="#a7a7ad" /><path className={item.flip ? 'empty' : ''} d="M10 3v12H1z" /><path className={item.flip ? '' : 'empty'} d="M18 3v12h9z" /></svg></button>
     </div>}
+    {box && item && isText(item) && tool === '선택' && !editing && !locked &&
+      <div className="chips" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
+        style={{ left: Math.max(120, Math.min(840, item.center[0] * SCALE)), top: box.y * SCALE >= 42 ? box.y * SCALE - 42 : (box.y + box.h) * SCALE + 6 }}>
+        <button onClick={() => onEditing(item.id)}>글 고치기</button>
+        <button disabled={!onSplit} onClick={onSplit}>여기서 다음 자막</button>
+      </div>}
     {text && isText(text) && <textarea rows={1} autoFocus className="typing" aria-label="텍스트" defaultValue={text.text} onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
       style={{ left: text.center[0] * SCALE, top: text.center[1] * SCALE, fontSize: text.size * SCALE }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = text.text; e.currentTarget.blur() } }}
