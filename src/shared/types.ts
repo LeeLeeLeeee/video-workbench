@@ -34,7 +34,7 @@ export type AssetItem = Base & {
   // Repeat sideways without end.
   tile?: boolean
 }
-export type TextItem = Base & { text: string; wrap?: number; center: Point; size: number; color?: string }
+export type TextItem = Base & { text: string; wrap?: number; center: Point; size: number; color?: string; edge?: { kind: '테두리' | '받침'; color: string } }
 export type LineItem = Base & { line: Point[]; color: string }
 export type Item = AssetItem | TextItem | LineItem
 export type Ease = '가속' | '감속' | '부드럽게'
@@ -155,7 +155,7 @@ export interface Issue {
   scene: string
   ms: number
   message: string
-  kind: '화면 밖' | '겹침' | '빈 화면' | '없는 에셋' | '시각' | '소리'
+  kind: '화면 밖' | '겹침' | '빈 화면' | '없는 에셋' | '시각' | '소리' | '묻힘'
   items: string[]
   boxes: Box[]
 }

@@ -18,7 +18,8 @@ const item = z.union([
     play: z.tuple([ms, ms]).refine(([a, b]) => a < b).optional(),
     depth: z.number().min(0).max(4).optional(), tile: z.boolean().optional(), background: id.optional()
   }),
-  z.strictObject({ ...base, text: name, wrap: z.int().positive().optional(), center: point, size: z.int().positive(), color: color.optional() }),
+  z.strictObject({ ...base, text: name, wrap: z.int().positive().optional(), center: point, size: z.int().positive(), color: color.optional(),
+    edge: z.strictObject({ kind: z.enum(['테두리', '받침']), color }).optional() }),
   z.strictObject({ ...base, line: z.array(point).min(2), color })
 ])
 const effectBase = { id, item: id, at, ms: z.int().positive().optional(), until: markerRef.optional() }

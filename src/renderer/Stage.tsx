@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
 import { drawFrame, type DrawAssets } from '../core/draw'
 import { toScene, viewAt } from '../core/motion'
 import type { Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
+import { Colors } from './Colors'
 import { Frame } from './Compare'
 import { isAsset, isText, moveItem } from './model'
 
@@ -13,9 +14,10 @@ const inside = (b: Box, [x, y]: Point): boolean => x >= b.x - 1 && x <= b.x + b.
 /** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
 const straight = ([ax, ay]: Point, [bx, by]: Point): Point => [Math.abs(bx - ax) < 4 ? ax : bx, Math.abs(by - ay) < 4 ? ay : by]
 
-export function Stage({ scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
+export function Stage({ scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
   scene: Scene; ms: number; transition: Transition; assets: DrawAssets; tool: Tool; selected: string; editing: string; locked: boolean
   issue?: Issue; badge?: string
+  low: boolean; paletteScene?: Scene
   onSplit?(): void
   onSelect(id: string): void; onMenu(id: string, x: number, y: number): void
   /** 끄는 동안의 씬. 놓으면 onMove가 저장한다. */
@@ -25,6 +27,8 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const area = useRef<HTMLDivElement>(null)
+  const [colors, setColors] = useState(false)
+  useEffect(() => setColors(false), [selected, tool, editing, locked, scene.id])
   const [boxes, setBoxes] = useState<Box[]>([])
   const [line, setLine] = useState<LineItem['line'] | null>(null)
   useEffect(() => { if (canvas.current) setBoxes(drawFrame(canvas.current, scene, Math.min(ms, scene.ms - 1), assets, transition)) }, [scene, ms, assets, transition])
@@ -52,6 +56,7 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
   const press = (e: Press): void => {
     if (e.button !== 0) return
     if (editing && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setColors(false)
     const start = point(e)
     if (tool === '라인 드로잉') {
       if (locked) return
@@ -80,6 +85,7 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
 
   const box = boxes.find((b) => b.id === selected)
   const item = scene.items.find((i) => i.id === selected)
+  const paletteItem = colors && paletteScene?.items.find(i => i.id === selected)
   const text = scene.items.find((i) => i.id === editing)
   const popup = (kind: '애니메이션' | '재생 속도' | '좌우 반전') => (e: { currentTarget: HTMLElement }): void => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -106,10 +112,14 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
     </div>}
     {box && item && isText(item) && tool === '선택' && !editing && !locked &&
       <div className="chips" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
-        style={{ left: Math.max(120, Math.min(840, item.center[0] * SCALE)), top: box.y * SCALE >= 42 ? box.y * SCALE - 42 : (box.y + box.h) * SCALE + 6 }}>
+        style={{ left: Math.max(180, Math.min(780, item.center[0] * SCALE)), top: box.y * SCALE >= 42 ? box.y * SCALE - 42 : (box.y + box.h) * SCALE + 6 }}>
         <button onClick={() => onEditing(item.id)}>글 고치기</button>
+        <button className={low ? 'low' : ''} aria-expanded={colors} onClick={() => setColors(!colors)}>
+          <i style={{ background: item.color ?? INK }} />글자색{low && ' · 묻힘'}</button>
         <button disabled={!onSplit} onClick={onSplit}>여기서 다음 자막</button>
       </div>}
+    {box && paletteScene && paletteItem && isText(paletteItem) && !locked && !editing && tool === '선택' &&
+      <Colors scene={paletteScene} item={paletteItem} ms={ms} assets={assets} change={onMove} close={() => setColors(false)} />}
     {text && isText(text) && <textarea rows={1} autoFocus className="typing" aria-label="텍스트" defaultValue={text.text} onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
       style={{ left: text.center[0] * SCALE, top: text.center[1] * SCALE, fontSize: text.size * SCALE }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = text.text; e.currentTarget.blur() } }}

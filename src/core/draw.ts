@@ -2,11 +2,11 @@ import { drawOrder } from '../shared/background'
 import { playbackScene } from '../shared/time'
 import type { ResolvedItem, Assets, Box, Issue, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
 import { checkTiming, clamp, corner, curve, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
+import { INK as ink, lowContrast, PAD_ALPHA } from './contrast'
 import { shade } from './shader'
 type AssetItem = Extract<ResolvedItem, { asset: string }>
 
 const S = 6
-const ink = '#232b44'
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 const ctx2d = (canvas = document.createElement('canvas')) => canvas.getContext('2d', { willReadFrequently: true })!
 
@@ -266,7 +266,7 @@ export function wrapText(text: string, measure: (s: string) => number, width: nu
 }
 
 function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: CanvasRenderingContext2D,
-  paint?: { small: CanvasRenderingContext2D; text(draw: (ctx: CanvasRenderingContext2D) => void): void }) {
+  paint?: { skipText?: string; small: CanvasRenderingContext2D; text(draw: (ctx: CanvasRenderingContext2D) => void): void }) {
   const boxes: Box[] = [], small = paint?.small
   const push = (id: string, x: number, y: number, w: number, h: number) => {
     const k = v.k / 6
@@ -324,14 +324,33 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       const step = Math.round(item.size * 1.5)
       const w = Math.ceil(Math.max(...metrics.map(t => t.width)) / S)
       const h = (lines.length - 1) * step + Math.ceil(Math.max(...metrics.map(t => t.actualBoundingBoxAscent + t.actualBoundingBoxDescent)) / S)
-      boxes.push({ id, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h })
+      // 겹침과 화면 밖 검수는 받침과 테두리까지 포함한다. 대비는 글자 자리만 잰다.
+      const border = item.edge?.kind === '테두리' ? Math.ceil(item.size * .12) : 0
+      const px = item.edge?.kind === '받침' ? 5 : border, py = item.edge?.kind === '받침' ? 4 : border
+      const box = { id, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h }
+      boxes.push(!paint && item.edge ? { id, x: box.x - px, y: box.y - py, w: w + px * 2, h: h + py * 2 } : box)
+      if (id === paint?.skipText) continue
       paint?.text(ctx => {
         ctx.font = '700 ' + item.size * S + 'px "Apple SD Gothic Neo", sans-serif'
+        const edge = item.edge
+        if (edge?.kind === '받침') {
+          ctx.fillStyle = edge.color
+          ctx.globalAlpha = PAD_ALPHA * (1 - s.dim)
+          ctx.fillRect(Math.round((cx - w / 2 - px) * S), Math.round((cy - h / 2 - py) * S), (w + 2 * px) * S, (h + 2 * py) * S)
+        }
+        if (edge?.kind === '테두리') {
+          ctx.strokeStyle = edge.color
+          ctx.lineJoin = 'round'
+          ctx.lineWidth = item.size * S * .24
+        }
         ctx.fillStyle = color
         ctx.globalAlpha = 1 - s.dim
         metrics.forEach((t, i) => {
           const y = cy + (i - (lines.length - 1) / 2) * step
-          ctx.fillText(lines[i]!, Math.round(cx * S - t.width / 2), Math.round(y * S + (t.actualBoundingBoxAscent - t.actualBoundingBoxDescent) / 2))
+          const left = Math.round(cx * S - t.width / 2)
+          const base = Math.round(y * S + (t.actualBoundingBoxAscent - t.actualBoundingBoxDescent) / 2)
+          if (edge?.kind === '테두리') ctx.strokeText(lines[i]!, left, base)
+          ctx.fillText(lines[i]!, left, base)
         })
         ctx.globalAlpha = 1
       })
@@ -367,7 +386,7 @@ function drawGhosts(ctx: CanvasRenderingContext2D, scene: Scene, item: AssetItem
 }
 
 export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
-  a: DrawAssets, transition: Transition = '컷'): Box[] {
+  a: DrawAssets, transition: Transition = '컷', skipText?: string): Box[] {
   const scene = playbackScene(source)
   if (canvas.width !== 1920) canvas.width = 1920
   if (canvas.height !== 1080) canvas.height = 1080
@@ -388,7 +407,7 @@ export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
   // A shader needs the whole picture first, so then text goes on last. Otherwise text keeps its place in the order.
   const plain = scene.effects.every(e => e.item !== '')
   const texts: ((ctx: CanvasRenderingContext2D) => void)[] = []
-  const boxes = layout(scene, ms, a, v, ctx, { small, text(draw) {
+  const boxes = layout(scene, ms, a, v, ctx, { small, skipText, text(draw) {
     if (!plain) return void texts.push(draw)
     enlarge(small.canvas)
     small.clearRect(0, 0, v.w, v.h)
@@ -411,6 +430,30 @@ export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
   return boxes
 }
 
+// 한 시각의 배경은 한 번만 그려 후보 색 모두에 쓴다.
+export function contrastAt(source: Source, id: string, a: DrawAssets, choices: Parameters<typeof lowContrast>[0][]) {
+  const checks = choices.map(lowContrast)
+  const worst = checks.map(() => ({ share: 0, ms: 0, box: undefined as Box | undefined }))
+  const scene = playbackScene(source)
+  const item = scene.items.find(i => i.id === id)
+  if (!item || !checks.some(Boolean)) return worst
+  const ctx = ctx2d()
+  const end = Math.min(item.to ?? source.ms, source.ms)
+  for (let ms = Math.max(0, item.from ?? 0); ms < end; ms += 250) {
+    const box = drawFrame(ctx.canvas, scene, ms, a, '컷', id).find(b => b.id === id)
+    if (!box) continue
+    const x = Math.max(0, box.x), y = Math.max(0, box.y)
+    const w = Math.min(320, box.x + box.w) - x, h = Math.min(180, box.y + box.h) - y
+    if (w <= 0 || h <= 0) continue
+    const { data } = ctx.getImageData(x * S, y * S, w * S, h * S)
+    checks.forEach((check, i) => {
+      const share = check?.(data) ?? 0
+      if (share > worst[i].share) worst[i] = { share, ms, box }
+    })
+  }
+  return worst
+}
+
 export function checkScene(source: Source, a: DrawAssets): Issue[] {
   const scene = playbackScene(source)
   const issues = new Map<string, Issue>()
@@ -427,6 +470,10 @@ export function checkScene(source: Source, a: DrawAssets): Issue[] {
   }
   if (scene.background && !scene.background.startsWith('#') && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background])
   for (const i of scene.items) {
+    if ('text' in i) {
+      const [low] = contrastAt(scene, i.id, a, [i])
+      if (low.box && low.share > .25) warn('묻힘', low.ms, [low.box])
+    }
     if ((i.from ?? 0) < scene.ms && 'asset' in i && !a.assets[i.asset]?.motions[i.animation]) warn('없는 에셋', i.from ?? 0, [], [i.id])
   }
   for (const e of scene.effects) {

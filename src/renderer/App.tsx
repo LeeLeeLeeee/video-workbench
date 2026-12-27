@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { checkScene, prepareAssets, type DrawAssets } from '../core/draw'
+import { checkScene, contrastAt, prepareAssets, type DrawAssets } from '../core/draw'
 import { toScene } from '../core/motion'
 import { checkSound, mixSound, sceneStart } from '../core/sound'
 import type { AgentTool, Edit, View } from '../preload/api'
@@ -240,8 +240,13 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
     const range = face && dialogue(scene, ms)
     if (face && !range) return setNotice('마커 사이를 한 프레임 이상 벌려 주세요.')
     const layout = face ? caption(face.foot[0] - placeFace(assets.assets[face.asset], '가운데').foot[0]) : { center }
-    setEditing(add('text', id => ({ ...scene, ...(range && { markers: range.markers }), items: [...scene.items,
-      { id, text: '텍스트', ...layout, size: face ? 13 : 9, color: LINE_COLOR, ...(range && { from: range.from, to: range.to }) }] })))
+    setEditing(add('text', id => {
+      const text = { id, text: '텍스트', ...layout, size: face ? 13 : 9, color: LINE_COLOR, ...(range && { from: range.from, to: range.to }) }
+      const next = { ...scene, ...(range && { markers: range.markers }), items: [...scene.items, text] }
+      const [dark, white] = contrastAt(next, id, assets, [text, { color: '#ffffff' }])
+      if (white.share < dark.share) text.color = '#ffffff'
+      return next
+    }))
   }
   const moveFace = () => {
     if (!face) return
@@ -353,9 +358,11 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
             move={scene.items.some(i => isAsset(i) && i.id !== face.id && assets.assets[i.asset]?.kind === 'character') ? moveFace : undefined} />}
         <Stage scene={scene} ms={ms} transition={view.video.scenes[index].transition} assets={assets} tool={tool} selected={selected} editing={editing} locked={locked} issue={near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
+          paletteScene={playing ? undefined : saved} low={issues[scene.id].some(i => i.kind === '묻힘' && i.items.includes(selected))}
           onSplit={split ? () => { change(split.scene); setSelected(split.id); setEditing(split.id) } : undefined}
           onText={addText} onLine={addLine} onPopup={popup} onEditing={(id, text) => {
-            if (text !== undefined) change(withItem(scene, editing, (i) => (isText(i) && i.text !== text ? { ...i, text } : i)))
+            const current = scene.items.find(i => i.id === editing)
+            if (text !== undefined && current && isText(current) && current.text !== text) change(withItem(scene, editing, () => ({ ...current, text })))
             setEditing(id)
           }} />
         {tool === '에셋 추가' && <Assets assets={assets} scenes={view.scenes} onPick={addAsset} onReplaced={async name => {
