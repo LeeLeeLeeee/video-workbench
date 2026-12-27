@@ -1,5 +1,7 @@
 import type { At, Comment, Effect, Item, SoundClip, MarkerRef, ResolvedEffect, ResolvedScene, Scene } from './types'
 
+export const transitionMs = (sceneMs: number): number => Math.min(sceneMs, 300)
+
 // Only cache the numeric output. A caller may edit the original markers between frames.
 const numeric = new WeakSet<Scene>()
 

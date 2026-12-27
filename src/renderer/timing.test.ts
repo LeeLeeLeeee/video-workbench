@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
+import { viewAt } from '../core/motion'
 import { sceneSchema } from '../shared/schema'
 import { playbackScene, resolveScene } from '../shared/time'
 import type { Effect, Scene } from '../shared/types'
-import { changedRange, changes, hiddenCount, mergeScenes, setAnimation, setLength, trimForMerge } from './model'
+import { changedRange, changes, hiddenCount, mergeNotice, mergeScenes, setAnimation, setLength, trimForMerge } from './model'
 import { detach, linkedTo, moveMarker, moveStarts, removeMarker, unlink } from './timing'
 
 /** 타격 하나에 돌진의 끝, 히트스톱, 그 뒤의 파동, 소리가 묶인 씬. */
@@ -74,6 +75,27 @@ test('줄여 저장한 뒤 다시 늘려도 동작, 마커 연결, 구간이 그
   expect(hiddenCount(merged)).toBe(4)
   expect(merged.fullMs).toBe(4000)
   expect(setLength(merged, 4500).items.at(-1)).toMatchObject({ play: [3500, 4500] })
+})
+
+test('합치기 전에 없어지는 전환의 실제 길이와 뒤 씬에 붙인 이름을 알린다', () => {
+  const next = { ...hit, title: '새 씬' }
+  expect(mergeNotice(hit, next, '컷')).toBe('')
+  expect(mergeNotice(hit, hit, '페이드')).toBe(' · 페이드 0.3초 없어짐')
+  expect(mergeNotice(next, hit, '컷')).toBe(' · 뒤 씬 이름 없어짐')
+  expect(mergeNotice({ ...next, ms: 125 }, hit, '디더 디졸브')).toBe(' · 디더 디졸브 0.125초, 뒤 씬 이름 없어짐')
+})
+
+test('합치면 앞 씬 이름을 쓰고 양쪽 소리의 여운과 카메라 구도를 유지한다', () => {
+  const a: Scene = { ...hit, sounds: [{ ...hit.sounds![0], fadeOut: 150 }],
+    effects: [...hit.effects, { id: 'cam', at: { ms: 0 }, ms: 500, effect: '카메라', item: '', zoom: 2 }] }
+  const b: Scene = { ...a, title: '귀환', sounds: [{ ...hit.sounds![1], fadeOut: 250 }] }
+  const joined = mergeScenes(a, b)
+  expect(joined.title).toBe(a.title)
+  expect(joined.sounds?.map(s => s.fadeOut)).toEqual([150, 250])
+  for (const ms of [0, 250, 1800]) {
+    expect(viewAt(joined, ms)).toEqual(viewAt(a, ms))
+    expect(viewAt(joined, a.ms + ms)).toEqual(viewAt(b, ms))
+  }
 })
 
 test('합치면 연결된 시각이 한 번만 밀리고, 앞 씬의 파동은 씬 끝에서 잘린다', () => {

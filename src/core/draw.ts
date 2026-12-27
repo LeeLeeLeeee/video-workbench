@@ -1,5 +1,5 @@
 import { drawOrder } from '../shared/background'
-import { playbackScene } from '../shared/time'
+import { playbackScene, transitionMs } from '../shared/time'
 import type { ResolvedItem, Assets, Box, Issue, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
 import { checkTiming, clamp, corner, curve, effectsFor, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type IssueNames, type View } from './motion'
 import { INK as ink, hiddenPair, lowContrast, PAD_ALPHA } from './contrast'
@@ -474,7 +474,7 @@ export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
   } })
   enlarge(shade(small.canvas, scene, ms, v))
   for (const draw of texts) draw(ctx)
-  const t = clamp(1 - (scene.ms - ms) / Math.min(scene.ms, 300))
+  const t = clamp(1 - (scene.ms - ms) / transitionMs(scene.ms))
   if (transition === '컷' || !t) return boxes
   ctx.fillStyle = ink
   if (transition === '페이드') {

@@ -1,8 +1,8 @@
 // 씬 값을 계산하는 함수. 화면과 파일을 모른다.
 import { drawOrder, isLayer, layersOf } from '../shared/background'
-import { afterTimingEdit, resolveScene } from '../shared/time'
+import { afterTimingEdit, resolveScene, transitionMs } from '../shared/time'
 import { corner, shift as offsetAt, viewAt } from '../core/motion'
-import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Motion, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Video } from '../shared/types'
+import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Motion, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Transition, Video } from '../shared/types'
 import { detach, FRAME, keepEnds, linkedTo } from './timing'
 
 export const BASE_POSE = '기준그림'
@@ -220,6 +220,13 @@ export function mergeConflict(source: Scene): boolean {
   return items.some(i => (i.from ?? 0) >= ms || (i.to ?? 0) > ms)
     || effects.some(e => e.at.ms >= ms || ((e.effect === '히트스톱' || e.effect === '슬로 모션') && e.at.ms + e.ms > ms))
     || !!markers?.some(m => m.ms > ms) || !!sounds?.some(s => s.hidden && s.at.ms >= ms)
+}
+
+export function mergeNotice(first: Scene, next: Scene, transition: Transition): string {
+  const lost: string[] = []
+  if (transition !== '컷') lost.push(`${transition} ${transitionMs(first.ms) / 1000}초`)
+  if (next.title !== first.title && next.title !== '첫 씬' && next.title !== '새 씬') lost.push('뒤 씬 이름')
+  return lost.length ? ` · ${lost.join(', ')} 없어짐` : ''
 }
 
 /** 뒤 씬의 항목, 이펙트, 마커, 소리를 앞 씬이 끝난 시각으로 옮겨 붙인다. */

@@ -16,7 +16,7 @@ import { splitCaption } from './captionTime'
 import { movesFor, newMove, type Move } from './movement'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
-import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setLength, trimForMerge, withBackground, withItem } from './model'
+import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeNotice, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setLength, trimForMerge, withBackground, withItem } from './model'
 import { BACKGROUND, Sounds } from './Sounds'
 import { LINE_COLOR, Stage, type Tool } from './Stage'
 import { Start } from './Start'
@@ -173,7 +173,11 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     const next = view.scenes[i + 1]
     const busy = (id: string): boolean => view.run?.scene === id || Boolean(view.reviews[id]) || waiting(id).length > 0
     const ids = view.video.scenes.map((s) => s.id)
-    setMenu({ x, y, items: [
+    const first = view.scenes[i]
+    const canMerge = next && !busy(row.id) && !busy(next.id) && first.background === next.background
+    const notice = canMerge ? mergeNotice(first, next, row.transition) : ''
+    const menuX = notice ? Math.min(x, 840) : x
+    setMenu({ x: menuX, y, items: [
       { label: '이 장면 저장 · PNG', off: i !== index || playing || Boolean(draft || editing || (comparing && review)),
         act: () => void act(window.film.saveStill(row.id, ms).then(file => setNotice('장면 저장 · ' + file))) },
       { label: '뒤에 씬 추가', act: () => {
@@ -188,8 +192,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
           .then((ok) => { if (ok) { setSceneId(id); seek(0) } })
       } },
       // 배경은 씬에 하나라 다르면 뒤 씬의 배경이 사라진다.
-      { label: '다음 씬과 합치기', off: !next || busy(row.id) || busy(next.id) || view.scenes[i].background !== next.background, act: () => {
-        const first = view.scenes[i]
+      { label: '다음 씬과 합치기' + notice, off: !canMerge, act: () => {
         const merge = (source: Scene): void => {
           const scenes = view.video.scenes.filter((s) => s.id !== next.id).map((s) => (s.id === row.id ? { ...s, transition: view.video.scenes[i + 1].transition } : s))
           void save({ video: { ...view.video, scenes }, scenes: { [row.id]: mergeScenes(source, next), [next.id]: null } })
@@ -198,9 +201,9 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
         const hidden = hiddenWork(first)
         if (!hidden.size) return merge(first)
         const length = Math.ceil(Math.max(...hidden.values()) / 50) * 50
-        setMenu({ x: Math.min(x, 1040), y, items: [
+        setMenu({ x: Math.min(menuX, 1040), y, items: [
           { label: `길이를 늘리기 · ${seconds(length)}초`, act: () => void save({ scenes: { [row.id]: setLength(first, length) } }) },
-          { label: `가려진 ${hidden.size}개를 지우고 합치기`, act: () => merge(trimForMerge(first)) }
+          { label: `가려진 ${hidden.size}개를 지우고 합치기` + notice, act: () => merge(trimForMerge(first)) }
         ] })
       } },
       { label: '삭제', off: view.scenes.length === 1 || busy(row.id), act: () =>
