@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest'
 import { resolveScene } from '../shared/time'
-import type { Scene, TextItem } from '../shared/types'
+import type { AssetItem, Scene, TextItem } from '../shared/types'
 import { captions, moveCaption, splitCaption } from './captionTime'
 import { setLength } from './model'
+import { express, splitFace } from './portrait'
 import { moveMarker } from './timing'
 
 const text: TextItem = { id: 'title', text: '시작', center: [160, 90], size: 10, color: '#ffe9b8' }
@@ -40,4 +41,61 @@ test('끝을 가려도 시간을 보존하고 씬 양끝까지 끌면 시각을 
   const trimmed = { ...scene, items: [{ ...text, from: 100, to: 2500 }] }
   const first = moveCaption(trimmed, text.id, 'from', -1, 25, [])
   expect(moveCaption(first, text.id, 'to', 3010, 25, []).items).toEqual([text])
+})
+
+test('줄인 끝에 맞닿은 시각과 뒤에 가려진 자막을 다시 늘려도 보존한다', () => {
+  const first = { ...text, to: 1500 }
+  const second = { ...text, id: 'b', from: 1500, to: 2500 }
+  const trim = (from: number) => setLength({ ...scene, items: [first, { ...second, from }] }, 2000)
+  for (const from of [1500, 2300]) {
+    const moved = moveCaption(trim(from), text.id, 'to', 2050, 10, [])
+    expect(setLength(moved, 3000).items).toEqual([{ ...first, to: 2000 }, { ...second, from: Math.max(2000, from) }])
+  }
+  const end = moveCaption(trim(1500), 'b', 'from', 2000, 0, [])
+  expect(moveCaption(end, text.id, 'to', 1300, 0, []).items[1].from).toBe(1300)
+})
+
+test('이동 끝 마커는 자막과 함께 끌지 않는다', () => {
+  const timed: Scene = { ...scene, markers: [{ ...scene.markers![0], endOf: 'walk' }], items: [{ ...text, to: link }],
+    effects: [{ id: 'walk', item: 'tol', effect: '이동', by: [10, 10], at: { ms: 0 }, ms: 1500 }] }
+  const moved = moveCaption(timed, text.id, 'to', 1100, 20, [])
+  expect(moved.markers).toEqual(timed.markers)
+  expect(moved.items[0].to).toBe(1100)
+})
+
+test('나눈 글자에도 원래 시각 그대로 이동, 딤과 겹침 허용을 적용한다', () => {
+  const moving: Scene = { ...scene, effects: [
+    { id: 'move', effect: '이동', item: text.id, at: { ms: 0 }, ms: 500, by: [40, 20] },
+    { id: 'dim', effect: '딤', item: text.id, at: { ms: 0 }, ms: 3000, amount: .5 }
+  ], allowOverlap: [['fox', text.id]] }
+  const { scene: next, id } = splitCaption(moving, text, 1500)!
+  expect(new Set(next.effects.map(e => e.id)).size).toBe(4)
+  expect(next.effects.slice(2)).toMatchObject(moving.effects.map(({ id: _, ...e }) => ({ ...e, item: id })))
+  expect(next.allowOverlap).toEqual([['fox', text.id], ['fox', id]])
+})
+
+const fox: AssetItem = { id: 'fox', asset: '여우', foot: [40, 80], animation: '기본', scale: 1, speed: 1, flip: false }
+const line = { ...text, from: link, to: { marker: 'end' } }
+const talk = express({ ...scene, markers: [...scene.markers!, { id: 'end', name: '끝', ms: 3000 }], items: [fox, line] }, fox, 1600, '웃음')
+
+test('대사를 양끝까지 끌었다가 다시 당겨도 표정이 따른다', () => {
+  let moved = talk
+  for (const to of [2500, 3000, 2400]) moved = moveCaption(moved, line.id, 'to', to, 10, [fox.id])
+  for (const from of [0, 900]) moved = moveCaption(moved, line.id, 'from', from, 10, [fox.id])
+  expect(moved.items).toEqual(talk.items)
+  expect(resolveScene(moved).effects[0]).toMatchObject({ at: { ms: 900 }, ms: 1500 })
+})
+
+test('어느 쪽 손잡이로 끌어도 맞닿은 자막과 표정이 함께 움직인다', () => {
+  const joined = { ...talk, items: [{ ...text, id: 'first', to: 1500 }, ...talk.items] }
+  const a = moveCaption(joined, 'first', 'to', 1200, 0, [fox.id])
+  expect(a).toEqual(moveCaption(joined, line.id, 'from', 1200, 0, [fox.id]))
+  expect(resolveScene(a).effects[0].at.ms).toBe(1200)
+})
+
+test('나눈 대사 중 표정 구간에 든 글자를 모두 옮긴다', () => {
+  const { scene: divided, id } = splitCaption(talk, line, 2200)!
+  const { next, rest } = splitFace({ ...divided, items: [...divided.items, { ...text, id: 'keep', from: 0, to: 1800 }] }, fox, 'next')
+  expect(next.items.map(i => i.id)).toEqual([fox.id, text.id, id])
+  expect(rest.items.map(i => i.id)).toEqual(['keep'])
 })

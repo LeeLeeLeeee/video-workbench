@@ -29,7 +29,7 @@ describe('마커', () => {
     const next = moveMarker(hit, 'hit', 400)
     expect(next).toEqual({ ...hit, markers: [{ ...hit.markers![0], ms: 400 }] })
     expect(starts(next)).toEqual({ dash: 0, stop: 400, shake: 484, wave: 780, dust: 900, s1: 400, s2: 1500 })
-    expect(linkedTo(hit, 'hit')).toEqual({ effects: ['dash', 'stop', 'shake', 'wave'], sounds: ['s1'], items: ['line'] })
+    expect(linkedTo(hit, 'hit')).toEqual({ endOf: 'dash', effects: ['dash', 'stop', 'shake', 'wave'], sounds: ['s1'], items: ['line'] })
   })
 
   test('끝을 맞춘 이동이 한 프레임 남으면 거기서 멈춘다', () => {

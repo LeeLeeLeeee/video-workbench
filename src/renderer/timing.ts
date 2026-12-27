@@ -6,7 +6,7 @@ import type { At, Effect, Item, Marker, MarkerRef, Scene, SoundClip } from '../s
 export const FRAME = 17
 
 type Ref = At | MarkerRef
-export interface Linked { effects: string[]; sounds: string[]; items: string[] }
+export interface Linked { endOf?: string; effects: string[]; sounds: string[]; items: string[] }
 
 export function shiftAt(at: At, by: number): At {
   if ('ms' in at) return { ms: at.ms + by }
@@ -27,6 +27,7 @@ export function linkedTo(scene: Scene, marker: string): Linked {
   const moves = (e: Effect): boolean => start(e.at) || e.until?.marker === marker
   const edge = (t: Item['from']): boolean => typeof t === 'object' && t.marker === marker
   return {
+    endOf: scene.markers?.find(m => m.id === marker)?.endOf,
     effects: scene.effects.filter(moves).map((e) => e.id),
     sounds: (scene.sounds ?? []).filter((s) => start(s.at)).map((s) => s.id),
     items: scene.items.filter((i) => edge(i.from) || edge(i.to)).map((i) => i.id)

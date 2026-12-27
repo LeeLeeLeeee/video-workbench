@@ -1,4 +1,4 @@
-import type { Assets, Asset, AssetItem, Point, Scene, Effect, MarkerRef } from '../shared/types'
+import type { Assets, Asset, AssetItem, Point, Scene, Effect } from '../shared/types'
 import { BASE_POSE, nextId, removeItem, withBackground } from './model'
 import { resolveScene } from '../shared/time'
 import { detach, FRAME } from './timing'
@@ -63,16 +63,17 @@ export function caption(side: number): { center: Point; wrap?: number } {
   return { center: [side > 0 ? 76 : 244, 78], wrap: 88 }
 }
 
-function same(a: MarkerRef, b: MarkerRef) {
-  return a.marker === b.marker && (a.plus ?? 0) === (b.plus ?? 0)
-}
-
 export function splitFace(scene: Scene, face: AssetItem, id: string, ms = 0, assets: Assets = {}) {
-  const items = scene.items.filter(item => {
+  const now = resolveScene(scene)
+  const items = scene.items.filter((item, index) => {
     if (!('text' in item)) return item.id === face.id
-    const { from, to } = item
-    if (typeof from !== 'object' || typeof to !== 'object') return false
-    const owners = scene.effects.filter(e => e.effect === '동작' && 'marker' in e.at && e.until && same(from, e.at) && same(to, e.until))
+    const { from, to } = now.items[index]
+    if (from === undefined || to === undefined) return false
+    const owners = scene.effects.filter((e, i) => {
+      if (e.effect !== '동작' || !('marker' in e.at) || !e.until) return false
+      const { at, ms } = now.effects[i]
+      return from >= at.ms && to <= at.ms + ms
+    })
     return owners.length > 0 && owners.every(e => e.item === face.id)
   })
   const moved = new Set(items.map(i => i.id))
