@@ -73,6 +73,25 @@ test('인물이 담을 지날 때 순서가 바뀌고 카메라 이동은 겹별
   expect(order(1000, 260).slice(1)).toEqual([['하늘', 40], ['담', -100], ['걷기', 60], ['나무', -160]])
 })
 
+test('제자리에서 확대해도 겹마다 화면 가운데에 오는 자리는 그대로다', () => {
+  const asset: Asset = { id: room.id, name: '방', kind: 'background', revision: '1', motions: {},
+    room: { ...room, size: [800, 360], first: [100, 20], layers: [{ file: '하늘', plane: 'back', speed: .1, repeat: 'x', at: [0, 0] }] } }
+  const source: Scene = { id: 's', title: '확대', ms: 2000, items: [],
+    effects: [{ id: 'c', effect: '카메라', item: '', zoom: 2, at: { ms: 0 }, ms: 1000 }] }
+  const scene = playbackScene(placeBackground(source, asset, 'bg'))
+  const sky = (ms: number) => roomOrder(scene.items, scene, { 방: asset }, viewAt(scene, ms), ms)[1]
+  expect(sky(1000)).toEqual(sky(0))
+})
+
+test('덜 쓴 묶음은 이유와 다시 보낼 방법을 알린다', async () => {
+  const { root, send } = await setup()
+  const broken = await send(1), missing = await send(2)
+  await writeFile(join(broken, 'room.json'), '{"version":')
+  expect((await listRooms(root)).errors).toEqual(['방 묶음의 room.json이 깨졌습니다. 게임 앱에서 방을 다시 보내 주세요.'])
+  await rm(join(missing, 'preview.png'))
+  await expect(readFilmRoom(missing)).rejects.toThrow('preview.png 파일을 확인하세요')
+})
+
 test('물은 각 컷의 시간대로 반복한다', () => {
   expect([0, 69, 70, 209, 210].map(ms => frameAt({
     src: '', foot: [0, 0], width: 1, height: 1, durations: [70, 140], loop: true

@@ -20,13 +20,15 @@ const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
 async function read(dir: string, name: string) {
   const path = join(dir, name)
-  if (!(await lstat(path)).isFile()) throw new Error(name + ' 파일을 확인하세요.')
+  if (!(await lstat(path).catch(() => undefined))?.isFile()) throw new Error(name + ' 파일을 확인하세요.')
   return readFile(path)
 }
 
 async function metadata(dir: string) {
   const raw = await read(dir, 'room.json')
-  const value = JSON.parse(raw.toString())
+  let value
+  try { value = JSON.parse(raw.toString()) } catch { /* 아래에서 알린다. */ }
+  if (typeof value?.version !== 'number') throw new Error('방 묶음의 room.json이 깨졌습니다. 게임 앱에서 방을 다시 보내 주세요.')
   if (value.version !== 1) throw new Error('방 묶음 ' + value.version + '판은 열 수 없습니다. 이 앱은 1판을 지원합니다.')
   const result = manifest.safeParse(value)
   if (!result.success) throw new Error('방 묶음의 겹과 파일 목록을 확인하세요.')

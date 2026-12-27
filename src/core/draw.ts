@@ -269,7 +269,8 @@ export function roomOrder(items: ResolvedItem[], scene: Scene, assets: Assets, v
   if (!items.some(i => 'asset' in i && i.background && assets[i.asset]?.room && ms >= (i.from ?? 0) && ms < (i.to ?? Infinity))) return items
   const back: ResolvedItem[] = [], front: ResolvedItem[] = [], overlay: ResolvedItem[] = []
   const middle: { item: ResolvedItem; y: number }[] = []
-  const origin = corner(v)
+  // 겹 빠르기는 화면 가운데를 따른다. 왼쪽 위를 쓰면 제자리에서 확대해도 먼 겹이 옆으로 밀린다.
+  const origin = corner({ ...v, w: 320, h: 180 })
   let sorted = false
   for (const item of items) {
     if (!('asset' in item)) { overlay.push(item); continue }
