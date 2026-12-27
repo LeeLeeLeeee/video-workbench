@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { sceneSchema } from '../shared/schema'
-import { backing, INK, lowContrast } from './contrast'
+import { backing, hiddenPair, INK, lowContrast } from './contrast'
 
 const dark = [18, 20, 32, 255]
 const white = [255, 255, 255, 255]
@@ -24,4 +24,21 @@ test('AI와 편집기가 읽는 씬에는 선택한 글자 뒤만 적는다', ()
     expect(sceneSchema.parse(next)).toEqual(next)
   }
   expect(sceneSchema.safeParse({ ...scene, items: [{ ...item, edge: { kind: '받침' } }] }).success).toBe(false)
+})
+
+test('한 줄에서 두 글자가 묻히면 전체의 21%여도 알리고 75% 경계에서는 통과한다', () => {
+  const pixels = new Uint8ClampedArray(Array.from({ length: 100 }, (_, i) => i >= 9 && i < 30 ? white : dark).flat())
+  const columns = new Uint32Array(100)
+  expect(lowContrast({ color: '#ffffff' })!(pixels, columns)).toBe(.21)
+  expect(hiddenPair(columns, 1, 20)).toBe(true)
+  expect(hiddenPair(columns, 1, 28)).toBe(false)
+  expect(hiddenPair(columns.slice(0, 19), 1, 20)).toBe(false)
+  expect(hiddenPair(columns.slice(19), 1, 20)).toBe(false)
+})
+
+test('딤을 글자와 테두리에 적용하고 완전히 사라진 글자는 검사하지 않는다', () => {
+  const text = { color: '#ffffff' }
+  expect(lowContrast(text, .85)!(new Uint8ClampedArray(dark))).toBe(1)
+  expect(lowContrast(text, 1)).toBeUndefined()
+  expect(lowContrast({ ...text, edge: { kind: '테두리', color: '#10131f' } }, .5)!(new Uint8ClampedArray(white))).toBe(1)
 })

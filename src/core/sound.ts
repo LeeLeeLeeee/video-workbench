@@ -117,6 +117,13 @@ export function soundReport(project: Project, index: number) {
 }
 
 export function checkSound(project: Project): Issue[] {
+  const steps = checkSoundSteps(project)
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
+}
+
+export function* checkSoundSteps(project: Project) {
   const issues: Issue[] = []
   const { scenes, sounds } = project
   function warn(index: number, ms: number, id: string, message: string) {
@@ -134,11 +141,11 @@ export function checkSound(project: Project): Issue[] {
     if (first) warn(first.index, first.ms, first.id, '허락 조건이 비어 있습니다. ' + sound)
   }
   if (!plan.list.length) return issues
-  const audio = mix(plan)
-  scenes.forEach((scene, i) => {
-    const part = audio.subarray(sceneStart(scenes, i), sceneStart(scenes, i + 1))
+  for (const [i, scene] of scenes.entries()) {
+    yield
+    const part = mix(plan, sceneStart(scenes, i), sceneStart(scenes, i + 1))
     const at = part.findIndex(x => Math.abs(x) > 1)
     if (at >= 0) warn(i, Math.floor(at / 48), scene.id, '합친 소리가 0 dBFS를 넘습니다. 최대 ' + peak(part).peakDbFS + ' dBFS')
-  })
+  }
   return issues
 }

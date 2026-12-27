@@ -112,14 +112,15 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
     </div>}
     {box && item && isText(item) && tool === '선택' && !editing && !locked &&
       <div className="chips" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
-        style={{ left: Math.max(180, Math.min(780, item.center[0] * SCALE)), top: box.y * SCALE >= 42 ? box.y * SCALE - 42 : (box.y + box.h) * SCALE + 6 }}>
+        style={{ left: Math.max(180, Math.min(780, item.center[0] * SCALE)), top: box.y * SCALE < 42 || (colors && box.y + box.h / 2 >= 90 && (box.y + box.h) * SCALE <= 500)
+          ? (box.y + box.h) * SCALE + 6 : box.y * SCALE - 42 }}>
         <button onClick={() => onEditing(item.id)}>글 고치기</button>
         <button className={low ? 'low' : ''} aria-expanded={colors} onClick={() => setColors(!colors)}>
           <i style={{ background: item.color ?? INK }} />글자색{low && ' · 묻힘'}</button>
         <button disabled={!onSplit} onClick={onSplit}>여기서 다음 자막</button>
       </div>}
     {box && paletteScene && paletteItem && isText(paletteItem) && !locked && !editing && tool === '선택' &&
-      <Colors scene={paletteScene} item={paletteItem} ms={ms} assets={assets} change={onMove} close={() => setColors(false)} />}
+      <Colors box={box} scene={paletteScene} item={paletteItem} ms={ms} assets={assets} change={onMove} close={() => setColors(false)} />}
     {text && isText(text) && <textarea rows={1} autoFocus className="typing" aria-label="텍스트" defaultValue={text.text} onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
       style={{ left: text.center[0] * SCALE, top: text.center[1] * SCALE, fontSize: text.size * SCALE }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = text.text; e.currentTarget.blur() } }}

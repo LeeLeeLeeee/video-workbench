@@ -1,8 +1,8 @@
 import { drawOrder } from '../shared/background'
 import { playbackScene } from '../shared/time'
 import type { ResolvedItem, Assets, Box, Issue, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
-import { checkTiming, clamp, corner, curve, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
-import { INK as ink, lowContrast, PAD_ALPHA } from './contrast'
+import { checkTiming, clamp, corner, curve, effectsFor, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
+import { INK as ink, hiddenPair, lowContrast, PAD_ALPHA } from './contrast'
 import { shade } from './shader'
 type AssetItem = Extract<ResolvedItem, { asset: string }>
 
@@ -69,8 +69,7 @@ interface Style { dx: number; dy: number; reveal: number; show: number; dim: num
 function styleAt(scene: Scene, id: string, ms: number): Style {
   const [dx, dy] = shift(scene, id, ms)
   const s: Style = { dx, dy, reveal: 1, show: 1, dim: 0, line: 1, turn: 0 }
-  for (const e of scene.effects) {
-    if (e.item === '' || e.item !== id) continue
+  for (const e of effectsFor(scene, id)) {
     const t = progress(scene, e, ms)
     switch (e.effect) {
       case '리빌':
@@ -94,8 +93,8 @@ function pose(scene: Scene, item: AssetItem, ms: number, a: DrawAssets) {
   let span = 0
   let animation = idle ? '기준그림' : item.animation
   let time = idle ? 0 : elapsed(scene, start, ms) * item.speed
-  for (const e of scene.effects) {
-    if (e.effect !== '동작' || e.item !== item.id || ms < e.at.ms) continue
+  for (const e of effectsFor(scene, item.id)) {
+    if (e.effect !== '동작' || ms < e.at.ms) continue
     const passed = asset?.portrait ? ms - e.at.ms : elapsed(scene, e.at.ms, ms)
     if (passed >= e.ms) continue
     span = asset?.portrait ? e.ms * (e.speed ?? 1) : 0
@@ -265,8 +264,10 @@ export function wrapText(text: string, measure: (s: string) => number, width: nu
   return rows
 }
 
+interface TextSample { id: string; dim: number; lines: Box[] }
+
 function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: CanvasRenderingContext2D,
-  paint?: { skipText?: string; small: CanvasRenderingContext2D; text(draw: (ctx: CanvasRenderingContext2D) => void): void }) {
+  paint?: { skipText?: TextSample; small: CanvasRenderingContext2D; text(draw: (ctx: CanvasRenderingContext2D) => void): void }) {
   const boxes: Box[] = [], small = paint?.small
   const push = (id: string, x: number, y: number, w: number, h: number) => {
     const k = v.k / 6
@@ -329,7 +330,15 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       const px = item.edge?.kind === '받침' ? 5 : border, py = item.edge?.kind === '받침' ? 4 : border
       const box = { id, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h }
       boxes.push(!paint && item.edge ? { id, x: box.x - px, y: box.y - py, w: w + px * 2, h: h + py * 2 } : box)
-      if (id === paint?.skipText) continue
+      if (paint?.skipText?.id === id) {
+        paint.skipText.dim = s.dim
+        paint.skipText.lines = metrics.map((t, i) => {
+          const y = cy + (i - (lines.length - 1) / 2) * step
+          const h = Math.ceil((t.actualBoundingBoxAscent + t.actualBoundingBoxDescent) / S)
+          return { id, x: Math.round(cx - t.width / S / 2), y: Math.round(y - h / 2), w: Math.ceil(t.width / S), h }
+        })
+        continue
+      }
       paint?.text(ctx => {
         ctx.font = '700 ' + item.size * S + 'px "Apple SD Gothic Neo", sans-serif'
         const edge = item.edge
@@ -371,8 +380,8 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
 }
 
 function drawGhosts(ctx: CanvasRenderingContext2D, scene: Scene, item: AssetItem, ms: number, a: DrawAssets, ox: number, oy: number) {
-  for (const e of scene.effects) {
-    if (e.effect !== '잔상' || e.item !== item.id || ms < e.at.ms || ms >= e.at.ms + e.ms) continue
+  for (const e of effectsFor(scene, item.id)) {
+    if (e.effect !== '잔상' || ms < e.at.ms || ms >= e.at.ms + e.ms) continue
     for (let i = e.count; i > 0; i--) {
       const then = ms - i * e.gap
       if (then < e.at.ms) continue
@@ -386,7 +395,7 @@ function drawGhosts(ctx: CanvasRenderingContext2D, scene: Scene, item: AssetItem
 }
 
 export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
-  a: DrawAssets, transition: Transition = '컷', skipText?: string): Box[] {
+  a: DrawAssets, transition: Transition = '컷', skipText?: TextSample): Box[] {
   const scene = playbackScene(source)
   if (canvas.width !== 1920) canvas.width = 1920
   if (canvas.height !== 1080) canvas.height = 1080
@@ -431,30 +440,63 @@ export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
 }
 
 // 한 시각의 배경은 한 번만 그려 후보 색 모두에 쓴다.
-export function contrastAt(source: Source, id: string, a: DrawAssets, choices: Parameters<typeof lowContrast>[0][]) {
-  const checks = choices.map(lowContrast)
-  const worst = checks.map(() => ({ share: 0, ms: 0, box: undefined as Box | undefined }))
+function finish<T>(steps: Generator<void, T>): T {
+  let step = steps.next()
+  while (!step.done) step = steps.next()
+  return step.value
+}
+
+export function contrastAt(...args: Parameters<typeof contrastSteps>) {
+  return finish(contrastSteps(...args))
+}
+
+export function* contrastSteps(source: Source, id: string, a: DrawAssets, choices: Parameters<typeof lowContrast>[0][]) {
+  const worst = choices.map(() => ({ share: 0, hidden: false, ms: 0, box: undefined as Box | undefined }))
   const scene = playbackScene(source)
   const item = scene.items.find(i => i.id === id)
-  if (!item || !checks.some(Boolean)) return worst
+  if (!item || !('text' in item)) return worst
+  const checks = choices.map(c => lowContrast(c))
+  if (!checks.some(Boolean) && !effectsFor(scene, id).some(e => e.effect === '딤')) return worst
   const ctx = ctx2d()
   const end = Math.min(item.to ?? source.ms, source.ms)
   for (let ms = Math.max(0, item.from ?? 0); ms < end; ms += 250) {
-    const box = drawFrame(ctx.canvas, scene, ms, a, '컷', id).find(b => b.id === id)
-    if (!box) continue
-    const x = Math.max(0, box.x), y = Math.max(0, box.y)
-    const w = Math.min(320, box.x + box.w) - x, h = Math.min(180, box.y + box.h) - y
-    if (w <= 0 || h <= 0) continue
-    const { data } = ctx.getImageData(x * S, y * S, w * S, h * S)
-    checks.forEach((check, i) => {
-      const share = check?.(data) ?? 0
-      if (share > worst[i].share) worst[i] = { share, ms, box }
+    yield
+    const sample: TextSample = { id, dim: 0, lines: [] }
+    const box = drawFrame(ctx.canvas, scene, ms, a, '컷', sample).find(b => b.id === id)
+    if (!box || sample.dim === 1) continue
+    const current = sample.dim ? choices.map(c => lowContrast(c, sample.dim)) : checks
+    const areas = choices.map(() => ({ bad: 0, pair: false }))
+    let total = 0
+    for (const line of sample.lines) {
+      const x = Math.max(0, line.x), y = Math.max(0, line.y)
+      const w = (Math.min(320, line.x + line.w) - x) * S, h = (Math.min(180, line.y + line.h) - y) * S
+      if (w <= 0 || h <= 0) continue
+      const { data } = ctx.getImageData(x * S, y * S, w, h)
+      total += w * h
+      current.forEach((check, i) => {
+        if (!check) return
+        const columns = new Uint32Array(w)
+        areas[i].bad += check(data, columns) * w * h
+        areas[i].pair ||= hiddenPair(columns, h, item.size * 2 * S)
+      })
+    }
+    if (!total) continue
+    areas.forEach(({ bad, pair }, i) => {
+      const share = bad / total
+      const hidden = pair || share > .25
+      const previous = worst[i]
+      if (hidden && (!previous.hidden || share > previous.share)) Object.assign(previous, { hidden, ms, box })
+      previous.share = Math.max(previous.share, share)
     })
   }
   return worst
 }
 
 export function checkScene(source: Source, a: DrawAssets): Issue[] {
+  return finish(checkSceneSteps(source, a))
+}
+
+export function* checkSceneSteps(source: Source, a: DrawAssets) {
   const scene = playbackScene(source)
   const issues = new Map<string, Issue>()
   const ctx = ctx2d()
@@ -471,8 +513,8 @@ export function checkScene(source: Source, a: DrawAssets): Issue[] {
   if (scene.background && !scene.background.startsWith('#') && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background])
   for (const i of scene.items) {
     if ('text' in i) {
-      const [low] = contrastAt(scene, i.id, a, [i])
-      if (low.box && low.share > .25) warn('묻힘', low.ms, [low.box])
+      const [low] = yield* contrastSteps(scene, i.id, a, [i])
+      if (low.box && low.hidden) warn('묻힘', low.ms, [low.box])
     }
     if ((i.from ?? 0) < scene.ms && 'asset' in i && !a.assets[i.asset]?.motions[i.animation]) warn('없는 에셋', i.from ?? 0, [], [i.id])
   }
@@ -483,6 +525,7 @@ export function checkScene(source: Source, a: DrawAssets): Issue[] {
     if (missing) warn('없는 에셋', e.at.ms, [], [e.id])
   }
   for (let n = 0; n < Math.round(scene.ms * 60 / 1000); n++) {
+    yield
     const ms = n * 1000 / 60
     const boxes = layout(scene, ms, a, viewAt(scene, ms), ctx).filter(b => !layers.has(b.id))
     if (!layers.size && !boxes.some(b => b.x < 320 && b.x + b.w > 0 && b.y < 180 && b.y + b.h > 0)) warn('빈 화면', ms, [])

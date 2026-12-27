@@ -19,19 +19,38 @@ export function backing(color: string) {
 }
 
 /** 글자 자리에서 대비가 3:1 미만인 비율. 받침은 실제로 그리는 농도로 섞는다. */
-export function lowContrast({ color = INK, edge }: Pick<TextItem, 'color' | 'edge'>) {
-  const fg = light(...rgb(color))
+export function lowContrast({ color = INK, edge }: Pick<TextItem, 'color' | 'edge'>, dim = 0) {
+  if (dim === 1) return
+  const face = rgb(color)
+  const fg = light(...face)
   const pad = edge && rgb(edge.color)
-  if (edge?.kind === '테두리' && pad && ratio(fg, light(...pad)) >= 3) return
-  const blend = (bg: number, face: number) => Math.round(bg * (1 - PAD_ALPHA) + face * PAD_ALPHA)
-  return (data: Uint8ClampedArray) => {
+  const outline = edge?.kind === '테두리'
+  if (!dim && outline && pad && ratio(fg, light(...pad)) >= 3) return
+  const alpha = (outline ? 1 : PAD_ALPHA) * (1 - dim)
+  const mix = (bg: number, ink: number, a: number) => Math.round(bg * (1 - a) + ink * a)
+  return (data: Uint8ClampedArray, columns?: Uint32Array) => {
     let bad = 0
     for (let i = 0; i < data.length; i += 4) {
       const r = data[i], g = data[i + 1], b = data[i + 2]
-      const bg = pad && edge?.kind === '받침'
-        ? light(blend(r, pad[0]), blend(g, pad[1]), blend(b, pad[2])) : light(r, g, b)
-      if (ratio(fg, bg) < 3) bad++
+      const x = pad ? mix(r, pad[0], alpha) : r
+      const y = pad ? mix(g, pad[1], alpha) : g
+      const z = pad ? mix(b, pad[2], alpha) : b
+      const text = dim ? light(mix(x, face[0], 1 - dim), mix(y, face[1], 1 - dim), mix(z, face[2], 1 - dim)) : fg
+      if (ratio(text, light(x, y, z)) >= 3) continue
+      bad++
+      if (columns) columns[(i / 4) % columns.length]++
     }
     return bad * 4 / data.length
   }
+}
+
+/** 한 줄 안에서 두 글자 너비의 구간을 한 픽셀씩 옮겨 본다. */
+export function hiddenPair(columns: Uint32Array, height: number, width: number) {
+  let sum = 0
+  for (let i = 0; i < columns.length; i++) {
+    sum += columns[i]
+    if (i >= width) sum -= columns[i - width]
+    if (i + 1 >= width && sum > width * height * .75) return true
+  }
+  return false
 }

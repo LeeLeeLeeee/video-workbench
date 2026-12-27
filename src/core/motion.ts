@@ -24,12 +24,28 @@ export function screen<K extends ScreenEffect['effect']>(scene: Scene, kind: K, 
   return scene.effects.filter((e): e is Extract<ScreenEffect, { effect: K }> => e.effect === kind && (ms === undefined || !('cut' in e) || e.cut === undefined || ms < e.cut))
 }
 
+// 시간 연결을 푼 씬 안에서는 프레임마다 같은 이펙트를 다시 찾지 않는다.
+const indexed = new WeakMap<Scene, Map<string, Effect[]>>()
+export function effectsFor(scene: Scene, item: string) {
+  let byItem = indexed.get(scene)
+  if (!byItem) {
+    byItem = new Map()
+    for (const e of scene.effects) {
+      const group = byItem.get(e.item)
+      if (group) group.push(e)
+      else byItem.set(e.item, [e])
+    }
+    indexed.set(scene, byItem)
+  }
+  return byItem.get(item) ?? []
+}
+
 // Playback time that passed for items since `from`, with 히트스톱 and 슬로 모션 taken out.
 // Items that start later are not pushed back. Only what is already under way takes longer.
 export function elapsed(source: Source, from: number, ms: number) {
   const scene = resolveScene(source)
   if (ms <= from) return ms - from
-  const slow = scene.effects.filter(e => (e.effect === '히트스톱' || e.effect === '슬로 모션') && e.at.ms < ms && e.at.ms + e.ms > from)
+  const slow = effectsFor(scene, '').filter(e => (e.effect === '히트스톱' || e.effect === '슬로 모션') && e.at.ms < ms && e.at.ms + e.ms > from)
   if (!slow.length) return ms - from
   const cuts = [from, ms, ...slow.flatMap(e => [e.at.ms, e.at.ms + e.ms])].filter(t => t >= from && t <= ms).sort((a, b) => a - b)
   let sum = 0
@@ -82,8 +98,8 @@ export const progress = (scene: Scene, e: Effect, ms: number) => clamp(elapsed(s
 export function shift(source: Source, id: string, ms: number): Point {
   const scene = resolveScene(source)
   let dx = 0, dy = 0
-  for (const e of scene.effects) {
-    if (e.effect !== '이동' || e.item !== id) continue
+  for (const e of effectsFor(scene, id)) {
+    if (e.effect !== '이동') continue
     const t = curve(progress(scene, e, ms), e.ease)
     dx += Math.round(t * e.by[0])
     dy += Math.round(t * e.by[1])

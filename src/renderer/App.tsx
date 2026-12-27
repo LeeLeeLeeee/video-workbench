@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { checkScene, contrastAt, prepareAssets, type DrawAssets } from '../core/draw'
+import { useChecks, useSoundChecks } from './checks'
+import { contrastAt, prepareAssets, type DrawAssets } from '../core/draw'
 import { toScene } from '../core/motion'
-import { checkSound, mixSound, sceneStart } from '../core/sound'
+import { mixSound, sceneStart } from '../core/sound'
 import type { AgentTool, Edit, View } from '../preload/api'
 import { replacementProblems } from '../shared/replacement'
 import { resolveScene } from '../shared/time'
 import { drawOrder, layersOf } from '../shared/background'
-import type { Asset, BundleInfo, Comment, Issue, Item, Point, Project, Scene, SoundSamples, Transition } from '../shared/types'
+import type { Asset, BundleInfo, Comment, Item, Point, Project, Scene, SoundSamples, Transition } from '../shared/types'
 import { listen } from './audio'
 import { Portrait } from './PortraitPanel'
 import { caption, dialogue, placeFace, splitFace } from './portrait'
@@ -118,24 +119,19 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   }
 
   // ---------- 자동 검수 ----------
-  const cache = useMemo(() => new Map<string, Issue[]>(), [assets])
-  const check = useCallback((s: Scene): Issue[] => {
-    const key = JSON.stringify(s)
-    const known = cache.get(key)
-    if (known) return known
-    const found = checkScene(s, assets)
-    cache.set(key, found)
-    return found
-  }, [assets, cache])
-  const soundIssues = useMemo(() => checkSound(project(view.scenes)), [heardNow, samples])
-  const issues = useMemo(() => Object.fromEntries(view.scenes.map((s) => [s.id, [...check(s), ...soundIssues.filter((i) => i.scene === s.id)]])), [view.scenes, check, soundIssues])
-  const near = playing ? undefined : issues[scene.id].find((i) => Math.abs(i.ms - ms) <= 250)
+  const { results, reviewed: reviewIssues } = useChecks(view.scenes, assets, comparing ? review : undefined)
+  const reviewed = view.scenes.map((s) => view.reviews[s.id] && s.id === scene.id ? view.reviews[s.id]! : s)
+  const soundIssues = useSoundChecks(project(view.scenes), heardNow)
+  const reviewSound = useSoundChecks(comparing && review ? project(reviewed) : undefined, comparing && review ? heard(reviewed) : '')
+  const checking = !soundIssues || results.some(row => !row) || Boolean(draft)
+  const issues = view.scenes.map((s, i) => [...results[i] ?? [], ...(soundIssues ?? []).filter(found => found.scene === s.id)])
+  const near = playing || draft ? undefined : issues[index].find(i => Math.abs(i.ms - ms) <= 250)
 
   // ---------- 씬 상태 ----------
   const waiting = (id: string): Comment[] => view.comments.filter((c) => c.state === '대기' && c.scenes.includes(id))
-  const cards: Card[] = view.scenes.map((s) => {
+  const cards: Card[] = view.scenes.map((s, i) => {
     const count = waiting(s.id).length
-    const extra = { scene: s.id === scene.id ? scene : s, issues: issues[s.id].length }
+    const extra = { scene: s.id === scene.id ? scene : s, issues: !soundIssues || !results[i] || (draft && i === index) ? null : issues[i].length }
     if (view.run?.scene === s.id) return { ...extra, status: '애니메이션 작업 중', tone: 'busy' }
     if (view.reviews[s.id]) return { ...extra, status: comparing && s.id === scene.id ? '버전 비교 중' : '버전 비교', tone: 'todo' }
     if (s.id === scene.id && range) return { ...extra, status: '코멘트 작성 중', tone: 'todo' }
@@ -334,7 +330,6 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   }, [])
 
   const mine = waiting(scene.id)
-  const reviewed = view.scenes.map((s) => view.reviews[s.id] && s.id === scene.id ? view.reviews[s.id]! : s)
   return <>
     <header className="top">
       <i className="logo"><svg viewBox="0 0 14 14" width="13"><path d="M3 0l10 7-10 7z" /></svg></i><h1>영상 작업실</h1>
@@ -344,9 +339,9 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
         : notice && <p className="notice" role="alert" title={noticeText}>{noticeText}</p>}
       <span className="saved">{draft ? '저장 중' : '저장됨'}</span>
       <button disabled={!view.canUndo} onClick={() => void undo()}>되돌리기</button>
-      <button className="wide" disabled={progress === null && !complete} title={complete ? '' : '모든 씬이 완료면 켜집니다'} onClick={exportVideo}>{progress === null ? outdated ? '다시 내보내기' : '내보내기' : `${Math.round(progress * 100)}% · 취소`}</button>
+      <button className="wide" disabled={progress === null && (!complete || checking)} title={complete ? '' : '모든 씬이 완료면 켜집니다'} onClick={exportVideo}>{progress === null ? checking && complete ? '검수 중' : outdated ? '다시 내보내기' : '내보내기' : `${Math.round(progress * 100)}% · 취소`}</button>
     </header>
-    {comparing && review ? <Compare key={scene.id} before={saved} after={review} assets={assets} issues={[...check(review), ...checkSound(project(reviewed)).filter((i) => i.scene === scene.id)].filter((i) => !issues[scene.id].some((old) => old.kind === i.kind && old.items.join() === i.items.join()))}
+    {comparing && review ? <Compare key={scene.id} before={saved} after={review} assets={assets} issues={!results[index] || !reviewIssues || !soundIssues || !reviewSound ? null : [...reviewIssues, ...reviewSound.filter((i) => i.scene === scene.id)].filter((i) => !issues[index].some((old) => old.kind === i.kind && old.items.join() === i.items.join()))}
       length={(sound) => Math.max(0, (samples[sound]?.length ?? 0) / 48 - (view.sounds[sound]?.skip ?? 0))}
       listen={(version, from, loop) => listen(mix(version === '새 버전' ? reviewed : view.scenes), starts[index]! + from, [starts[index]! + loop[0], starts[index]! + loop[1]])}
       onClose={() => setComparing(false)} onApprove={() => void act(window.film.approve(scene.id)).then(() => setComparing(false))} onReject={() => void act(window.film.reject(scene.id)).then(() => setComparing(false))}
@@ -358,7 +353,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
             move={scene.items.some(i => isAsset(i) && i.id !== face.id && assets.assets[i.asset]?.kind === 'character') ? moveFace : undefined} />}
         <Stage scene={scene} ms={ms} transition={view.video.scenes[index].transition} assets={assets} tool={tool} selected={selected} editing={editing} locked={locked} issue={near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
-          paletteScene={playing ? undefined : saved} low={issues[scene.id].some(i => i.kind === '묻힘' && i.items.includes(selected))}
+          paletteScene={playing ? undefined : scene} low={!draft && issues[index].some(i => i.kind === '묻힘' && i.items.includes(selected))}
           onSplit={split ? () => { change(split.scene); setSelected(split.id); setEditing(split.id) } : undefined}
           onText={addText} onLine={addLine} onPopup={popup} onEditing={(id, text) => {
             const current = scene.items.find(i => i.id === editing)
@@ -396,7 +391,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
       onScene={(i, id) => { pick(i); setComparing(false); setClip(id) }} />
     : <Strip cards={cards} current={index} assets={assets} onPick={pick} onMenu={sceneMenu} onMove={(from, to) => void save({ video: moveScene(view.video, from, to) })}
       onRename={(i, title) => void save({ scenes: { [view.scenes[i].id]: { ...view.scenes[i], title } } })}
-      onIssue={(i) => { const [found] = issues[view.scenes[i].id]; pick(i, found.ms); setComparing(false); if (found.kind === '소리') setSounding(true) }} />}
+      onIssue={(i) => { const [found] = issues[i]; pick(i, found.ms); setComparing(false); if (found.kind === '소리') setSounding(true) }} />}
     {menu && <Menu menu={menu} onClose={() => setMenu(null)} />}
   </>
 }

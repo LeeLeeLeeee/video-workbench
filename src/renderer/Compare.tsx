@@ -26,7 +26,7 @@ export const Frame = ({ box, tone, scale }: { box: Box; tone: string; scale: num
 export type VersionName = '이전 버전' | '새 버전'
 
 export function Compare({ before, after, assets, issues, length, listen, onClose, onApprove, onReject, onAgain }: {
-  before: Scene; after: Scene; assets: DrawAssets; issues: Issue[]; length: SoundLength
+  before: Scene; after: Scene; assets: DrawAssets; issues: Issue[] | null; length: SoundLength
   listen(version: VersionName, from: number, loop: [number, number]): Listening
   onClose(): void; onApprove(): void; onReject(): void; onAgain(text: string, range: [number, number]): void
 }) {
@@ -51,7 +51,7 @@ export function Compare({ before, after, assets, issues, length, listen, onClose
       <button onClick={onClose}>닫기</button></header>
     <div className="pair">
       <Version scene={before} ms={ms} assets={assets} marked={marked} tone="old" />
-      <Version scene={after} ms={ms} assets={assets} marked={marked} tone="on" issue={issues.find((i) => Math.abs(i.ms - ms) <= 250)} />
+      <Version scene={after} ms={ms} assets={assets} marked={marked} tone="on" issue={issues?.find((i) => Math.abs(i.ms - ms) <= 250)} />
     </div>
     <div className="clips">
       <Play playing={playing} onClick={toggle} /><span className="time">{seconds(ms)}</span>
@@ -65,7 +65,7 @@ export function Compare({ before, after, assets, issues, length, listen, onClose
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) send(e.currentTarget.value)
         if (e.key === 'Escape') setAsking(false)
       }} /> : <><button onClick={() => setAsking(true)}>코멘트 추가</button>
-        {issues.length > 0 ? <button className="issue" onClick={() => seek(issues[0].ms)}>검수 {issues.length}건 · {issues[0].message}</button>
+        {!issues ? <p>검수 중</p> : issues.length > 0 ? <button className="issue" onClick={() => seek(issues[0].ms)}>검수 {issues.length}건 · {issues[0].message}</button>
           : <p>{kept && `변경 없음:  ${kept}`}</p>}</>}
       <button className="right" onClick={onReject}>반려</button><button className="main" onClick={onApprove}>승인</button>
     </footer>

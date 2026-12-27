@@ -224,3 +224,7 @@ textarea.typing { font-family: inherit; border: none; resize: none; user-select:
 .colors canvas { width: 132px; height: 56px; border-radius: 4px; }
 .colors em { font-size: 12px; font-style: normal; }
 .colors p { align-self: center; margin-left: 10px; color: var(--dim); font-size: 13px; line-height: 1.6; }
+.colors.compact { padding-block: 8px; }
+.colors.compact h3 { margin: 0 0 4px; }
+.colors.compact div button { height: 66px; }
+.colors.compact canvas { width: 94px; height: 40px; }

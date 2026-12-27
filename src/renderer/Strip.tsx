@@ -3,7 +3,7 @@ import { drawFrame, type DrawAssets } from '../core/draw'
 import type { Scene } from '../shared/types'
 import { Lock } from './ui'
 
-export interface Card { scene: Scene; status: string; tone: 'todo' | 'done' | 'busy'; issues: number }
+export interface Card { scene: Scene; status: string; tone: 'todo' | 'done' | 'busy'; issues: number | null }
 
 const SHOWN = 4
 
@@ -50,7 +50,7 @@ export function Strip({ cards, current, assets, onPick, onMenu, onMove, onRename
           }} onBlur={(e) => { setNaming(null); const title = e.currentTarget.value.trim(); if (title && title !== scene.title) onRename(index, title) }} />
             : <strong onDoubleClick={() => setNaming(index)}><span>{index + 1}</span>{scene.title}</strong>}
           <small className={tone}>{status}{tone === 'busy' && <Lock />}
-            {issues > 0 && <button className="issue" title="자동 검수에서 찾은 곳 보기" onClick={(e) => { e.stopPropagation(); onIssue(index) }}>검수 {issues}건</button>}
+            {issues === null ? <span>검수 중</span> : issues > 0 && <button className="issue" title="자동 검수에서 찾은 곳 보기" onClick={(e) => { e.stopPropagation(); onIssue(index) }}>검수 {issues}건</button>}
           </small>
         </div>
       </div>
