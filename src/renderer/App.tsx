@@ -14,7 +14,7 @@ import { caption, dialogue, placeFace, splitFace } from './portrait'
 import { splitCaption } from './captionTime'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
-import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, seconds, setAnimation, setLength, trimForMerge, withBackground, withItem } from './model'
+import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setLength, trimForMerge, withBackground, withItem } from './model'
 import { BACKGROUND, Sounds } from './Sounds'
 import { LINE_COLOR, Stage, type Tool } from './Stage'
 import { Start } from './Start'
@@ -210,6 +210,8 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     const item = scene.items.find((i) => i.id === id)
     if (!item) return
     if (isAsset(item) && item.background) return setMenu({ x, y, items: [
+      { label: '화면에 맞춤', act: () => change(resizeBackground(scene, id, assets.assets, true)) },
+      { label: '원래 크기', act: () => change(resizeBackground(scene, id, assets.assets, false)) },
       { label: '배경 묶음 삭제', act: () => { setSelected(''); change(removeItem(scene, id)) } }
     ] })
     const forward = reorderItem(scene, id, 1), back = reorderItem(scene, id, -1)

@@ -2,7 +2,7 @@
 import { drawOrder, isLayer, layersOf } from '../shared/background'
 import { afterTimingEdit, resolveScene } from '../shared/time'
 import { corner, shift as offsetAt, viewAt } from '../core/motion'
-import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Video } from '../shared/types'
+import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Motion, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Video } from '../shared/types'
 import { detach, FRAME, keepEnds, linkedTo } from './timing'
 
 export const BASE_POSE = '기준그림'
@@ -36,6 +36,22 @@ const shift = ([x, y]: Point, dx: number, dy: number): Point => [x + dx, y + dy]
 
 export const itemKeys = (scene: Scene) => new Set(scene.items.flatMap(i => isLayer(i) ? [i.id, i.background] : [i.id]))
 
+function backgroundSize(motion: Motion, fit: boolean) {
+  // 화면을 채우되, 옆으로 긴 그림은 카메라가 이동할 여백을 남긴다.
+  const scale = fit ? Math.min(1, Math.max(320 / motion.width, 180 / motion.height)) : 1
+  const foot: Point = [Math.round(motion.foot[0] * scale), 180 - Math.round((motion.height - motion.foot[1]) * scale)]
+  return { scale, foot }
+}
+
+export function resizeBackground(scene: Scene, id: string, assets: Assets, fit: boolean): Scene {
+  const layers = layersOf(scene, id)
+  return { ...scene, items: scene.items.map(i => {
+    if (!isLayer(i) || !layers.includes(i)) return i
+    const motion = assets[i.asset]?.motions[i.animation]
+    return motion ? { ...i, ...backgroundSize(motion, fit) } : i
+  }) }
+}
+
 export function placeBackground(scene: Scene, asset: Asset, id: string, assets: Assets = {}): Scene {
   const layers = asset.layers ?? [{ id: BASE_POSE, speed: 0 }]
   const used = itemKeys(scene)
@@ -44,9 +60,7 @@ export function placeBackground(scene: Scene, asset: Asset, id: string, assets: 
     const motion = asset.motions[layer.id]
     const key = used.has(id) ? nextId(used, 'bg') : id
     used.add(key)
-    // 화면을 채우되, 옆으로 긴 그림은 카메라가 이동할 여백을 남긴다.
-    const scale = Math.min(1, Math.max(320 / motion.width, 180 / motion.height))
-    const foot: Point = [Math.round(motion.foot[0] * scale), 180 - Math.round((motion.height - motion.foot[1]) * scale)]
+    const { scale, foot } = backgroundSize(motion, true)
     const items = layer.front ? front : back
     items.push({ id: key, asset: asset.name, background: id, animation: layer.id, scale, flip: false, speed: 1,
       depth: layer.speed, tile: layer.repeat === 'x', foot })
@@ -79,9 +93,11 @@ export function moveItem(scene: Scene, id: string, dx: number, dy: number, asset
   if (motion) {
     const v = viewAt(scene, ms)
     const [x, y] = corner(v, sky.depth)
-    const left = x + motion.foot[0] - sky.foot[0], top = y + motion.foot[1] - sky.foot[1]
-    if (!sky.tile && motion.width >= v.w) dx = Math.max(left + v.w - motion.width, Math.min(left, dx))
-    if (motion.height >= v.h) dy = Math.max(top + v.h - motion.height, Math.min(top, dy))
+    const width = Math.round(motion.width * sky.scale), height = Math.round(motion.height * sky.scale)
+    const left = x + Math.round(motion.foot[0] * sky.scale) - sky.foot[0]
+    const top = y + Math.round(motion.foot[1] * sky.scale) - sky.foot[1]
+    if (!sky.tile && width >= v.w) dx = Math.max(left + v.w - width, Math.min(left, dx))
+    if (height >= v.h) dy = Math.max(top + v.h - height, Math.min(top, dy))
   }
   return { ...scene, items: scene.items.map(i => isLayer(i) && layers.includes(i) ? { ...i, foot: shift(i.foot, dx, dy) } : i) }
 }

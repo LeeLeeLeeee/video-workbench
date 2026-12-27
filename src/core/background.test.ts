@@ -8,7 +8,7 @@ import { sceneSchema } from '../shared/schema'
 import type { Asset, AssetItem, Scene } from '../shared/types'
 import { checkBackgroundEdit, promptFor } from '../main/session'
 import { splitFace } from '../renderer/portrait'
-import { isAsset, itemName, mergeScenes, moveItem, placeBackground, reorderItem, withBackground } from '../renderer/model'
+import { isAsset, itemName, mergeScenes, moveItem, placeBackground, reorderItem, resizeBackground, withBackground } from '../renderer/model'
 import { bundleDirectory, importBundle, listBundles, replaceBundle } from './assets'
 import { corner, viewAt } from './motion'
 
@@ -113,4 +113,22 @@ test('큰 배경은 한 화면을 채우고 옆으로 긴 배경은 끝까지 �
   }
   expect(layersOf(bg, 'bg').map(i => i.scale)).toEqual([2 / 3, 2 / 3, 2 / 3])
   expect(sceneSchema.safeParse({ ...empty, items: [{ ...face, scale: 0.5 }] }).success).toBe(false)
+})
+
+test('앞 겹에서 크기를 바꿔도 한 묶음만 움직이고 인물 순서와 카메라 속도는 그대로다', () => {
+  const scene = placeBackground({ ...empty, items: [face] }, field, 'bg')
+  const original = resizeBackground(scene, 'bg-2', assets, false)
+  expect(original.items.map(i => i.id)).toEqual(['bg', 'bg-1', 'face', 'bg-2'])
+  expect(layersOf(original, 'bg').map(i => [i.scale, i.foot, i.depth])).toEqual(
+    [0.1, 0.4, 1].map(depth => [1, [320, 180], depth]))
+  const both = placeBackground(original, field, 'other', assets)
+  const fitted = resizeBackground(both, 'bg-1', assets, true)
+  expect(layersOf(fitted, 'bg')).toEqual(layersOf(scene, 'bg'))
+  expect(layersOf(fitted, 'other')).toEqual(layersOf(both, 'other'))
+  expect(fitted.items.find(i => i.id === face.id)).toBe(face)
+})
+
+test('화면 크기로 줄인 뒤에는 끌어도 배경 밖이 드러나지 않는다', () => {
+  const moved = moveItem(bg, 'bg-1', -1000, 1000, assets)
+  expect(layersOf(moved, 'bg').map(i => i.foot)).toEqual([[106, 180], [106, 180], [106, 180]])
 })
