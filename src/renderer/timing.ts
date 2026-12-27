@@ -60,9 +60,15 @@ function reach(from: number, to: number, make: (value: number) => Scene): Scene 
 
 export function moveMarker(scene: Scene, id: string, ms: number): Scene {
   const marker = scene.markers?.find((m) => m.id === id)
-  if (!marker) return scene
-  const next = reach(marker.ms, Math.round(Math.min(scene.ms, Math.max(0, ms))), (value) =>
-    ({ ...scene, markers: scene.markers?.map((m) => (m.id === id ? { ...m, ms: value } : m)) }))
+  return marker ? moveMarkers(scene, new Set([id]), ms - marker.ms) : scene
+}
+
+export function moveMarkers(scene: Scene, ids: Set<string>, by: number): Scene {
+  const times = scene.markers!.filter(m => ids.has(m.id)).map(m => m.ms)
+  const delta = Math.max(-Math.min(...times), Math.min(Math.round(by), scene.ms - Math.max(...times)))
+  const next = reach(0, delta, value => ({
+    ...scene, markers: scene.markers!.map(m => ids.has(m.id) ? { ...m, ms: m.ms + value } : m)
+  }))
   return afterTimingEdit(scene, next)
 }
 

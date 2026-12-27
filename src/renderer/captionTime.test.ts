@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { resolveScene } from '../shared/time'
 import type { AssetItem, Scene, TextItem } from '../shared/types'
 import { captions, moveCaption, splitCaption } from './captionTime'
-import { setLength } from './model'
+import { mergeScenes, setLength } from './model'
 import { express, splitFace } from './portrait'
 import { moveMarker } from './timing'
 
@@ -98,4 +98,45 @@ test('나눈 대사 중 표정 구간에 든 글자를 모두 옮긴다', () => 
   const { next, rest } = splitFace({ ...divided, items: [...divided.items, { ...text, id: 'keep', from: 0, to: 1800 }] }, fox, 'next')
   expect(next.items.map(i => i.id)).toEqual([fox.id, text.id, id])
   expect(rest.items.map(i => i.id)).toEqual(['keep'])
+})
+
+const cat = { ...fox, id: 'cat', asset: '고양이' }
+const start = { marker: 'start' }
+const pair: Scene = {
+  ...talk, items: [fox, cat, line, { ...text, id: 'numeric', from: 200, to: 1000 }],
+  markers: [{ id: 'start', name: '시작', ms: 0 }, ...talk.markers!],
+  effects: [
+    { id: 'listen', effect: '동작', item: fox.id, at: start, until: line.to, animation: '웃음' },
+    { id: 'say', effect: '동작', item: cat.id, at: link, until: line.to, animation: '웃음' }
+  ]
+}
+
+test('듣는 사람의 표정과 겹쳐도 말하는 사람의 대사만 함께 옮긴다', () => {
+  const first = splitCaption(pair, line, 2500)!
+  const second = splitCaption(first.scene, first.scene.items[2] as TextItem, 2000)!
+  for (const s of [pair, second.scene]) {
+    expect(splitFace(s, fox, 'next').next.items).toEqual([fox])
+    expect(splitFace(s, cat, 'next').rest.items.map(i => i.id)).toEqual([fox.id, 'numeric'])
+  }
+})
+
+test('대화 씬을 합친 뒤에는 양쪽 손잡이가 서로 다른 두 표정 마커를 함께 옮긴다', () => {
+  const one = (face: AssetItem): Scene => ({
+    ...scene, ms: 2000, markers: [pair.markers![0], { id: 'end', name: '끝', ms: 2000 }],
+    items: [face, { ...line, id: face.id + '-line', from: start }],
+    effects: [{ id: 'pose', effect: '동작', item: face.id, at: start, until: line.to, animation: '웃음' }]
+  })
+  const joined = mergeScenes(one(fox), one(cat))
+  for (const [id, side] of [['fox-line', 'to'], ['cat-line', 'from']] as const) {
+    const moved = moveCaption(joined, id, side, 1600, 0, [fox.id, cat.id])
+    expect(moved.items).toEqual(joined.items)
+    expect(resolveScene(moved).effects).toMatchObject([{ ms: 1600 }, { at: { ms: 1600 } }])
+  }
+})
+
+test('끝을 쓰지 않은 제목을 당겨도 줄인 씬 뒤의 글자는 그대로 둔다', () => {
+  const hidden = { ...text, id: 'hidden', from: 2000, to: 2800 }
+  const short = setLength({ ...scene, items: [text, hidden] }, 2000)
+  expect(moveCaption(short, text.id, 'to', 1500, 0, []).items[1]).toEqual(hidden)
+  expect(moveCaption(short, hidden.id, 'from', 1500, 0, []).items[0]).toEqual(text)
 })

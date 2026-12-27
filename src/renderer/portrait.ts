@@ -1,4 +1,4 @@
-import type { Assets, Asset, AssetItem, Point, Scene, Effect } from '../shared/types'
+import type { Assets, Asset, AssetItem, Point, Scene, Effect, MarkerRef } from '../shared/types'
 import { BASE_POSE, nextId, removeItem, withBackground } from './model'
 import { resolveScene } from '../shared/time'
 import { detach, FRAME } from './timing'
@@ -65,17 +65,32 @@ export function caption(side: number): { center: Point; wrap?: number } {
 
 export function splitFace(scene: Scene, face: AssetItem, id: string, ms = 0, assets: Assets = {}) {
   const now = resolveScene(scene)
-  const items = scene.items.filter((item, index) => {
-    if (!('text' in item)) return item.id === face.id
-    const { from, to } = now.items[index]
-    if (from === undefined || to === undefined) return false
-    const owners = scene.effects.filter((e, i) => {
-      if (e.effect !== '동작' || !('marker' in e.at) || !e.until) return false
-      const { at, ms } = now.effects[i]
-      return from >= at.ms && to <= at.ms + ms
-    })
-    return owners.length > 0 && owners.every(e => e.item === face.id)
+  const key = (t: number | MarkerRef) => typeof t === 'number' ? t : JSON.stringify([t.marker, t.plus ?? 0])
+  const lines = scene.items.flatMap((item, i) => {
+    if (!('text' in item) || item.from === undefined || item.to === undefined) return []
+    return [{ id: item.id, start: now.items[i].from!, end: now.items[i].to!, from: key(item.from), to: key(item.to) }]
+  }).sort((a, b) => a.start - b.start)
+  const owners = new Map<string, { rank: number; face?: string }>()
+  scene.effects.forEach((e, i) => {
+    if (e.effect !== '동작' || !('marker' in e.at) || !e.until) return
+    const { at, ms } = now.effects[i]
+    const inside = lines.filter(l => l.start >= at.ms && l.end <= at.ms + ms)
+    // 나눈 대사는 양쪽 표정 마커에서 안쪽으로 이어 간다. 가운데 조각은 양끝이 숫자일 수 있다.
+    const from = key(e.at), to = key(e.until)
+    const starts = new Set([from]), ends = new Set([to])
+    for (const l of inside) if (starts.has(l.from)) starts.add(l.to)
+    for (const l of inside.reverse()) {
+      if (ends.has(l.to)) ends.add(l.from)
+      const exact = l.from === from && l.to === to
+      const connected = starts.has(l.from) && ends.has(l.to)
+      const rank = exact ? 3 : connected ? 2 : l.from === from || l.to === to ? 1 : 0
+      const owner = owners.get(l.id)
+      if (!rank || (owner && owner.rank > rank)) continue
+      const ambiguous = owner?.rank === rank && owner.face !== e.item
+      owners.set(l.id, { rank, face: ambiguous ? undefined : e.item })
+    }
   })
+  const items = scene.items.filter(item => item.id === face.id || owners.get(item.id)?.face === face.id)
   const moved = new Set(items.map(i => i.id))
   const effects = detach(scene, ref => 'after' in ref).effects.filter(e => moved.has(e.item))
   const markers = scene.markers?.map(({ endOf, ...m }) => endOf && effects.some(e => e.id === endOf) ? { ...m, endOf } : m)

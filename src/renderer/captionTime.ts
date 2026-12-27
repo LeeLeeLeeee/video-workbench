@@ -1,7 +1,7 @@
 import { resolveScene } from '../shared/time'
 import type { Scene, TextItem } from '../shared/types'
 import { isText, itemKeys, nextId } from './model'
-import { FRAME, linkedTo, moveMarker } from './timing'
+import { FRAME, linkedTo, moveMarkers } from './timing'
 
 export type Side = 'from' | 'to'
 
@@ -46,26 +46,27 @@ export function moveCaption(scene: Scene, id: string, side: Side, wanted: number
   const selected = rows.find(i => i.id === id)!
   const other = side === 'from' ? 'to' : 'from'
   const start = selected[side]
-  const joined = rows.filter(i => i.id !== id && i[other] === start && start > 0 && start <= scene.ms)
+  const original = new Map(scene.items.map(i => [i.id, i]))
+  const joined = original.get(id)![side] === undefined || start <= 0 || start > scene.ms ? [] :
+    rows.filter(i => i.id !== id && i[other] === start && original.get(i.id)![other] !== undefined)
   const low = Math.max(0, ...(side === 'to' ? [selected] : joined).map(i => i.from + FRAME))
   const high = Math.min(scene.ms, ...(side === 'from' ? [selected] : joined).map(i => i.to - FRAME))
   if (low > high) return scene
   const ms = Math.min(high, Math.max(low, Math.round(wanted)))
   const edge = !scene.fullMs && !joined.length && (side === 'from' ? ms === 0 : ms === scene.ms)
   const boundary = (key: string) => key === id ? side : joined.some(j => j.id === key) ? other : undefined
-  // 손잡이를 어느 쪽에서 잡아도 같은 마커를 쓴다.
+  // 씬을 합친 경계에는 같은 시각을 가리키는 마커가 여럿일 수 있다.
   const links = scene.items.flatMap(i => {
     const key = boundary(i.id)
     const ref = key && i[key]
     return typeof ref === 'object' && canMove(scene, ref.marker, portraits) ? [ref] : []
   })
-  const link = links.find(ref => scene.effects.some(e => e.effect === '동작' &&
-    (e.until?.marker === ref.marker || ('marker' in e.at && e.at.marker === ref.marker)))) ?? links[0]
+  const markers = new Set(links.map(ref => ref.marker))
+  const link = links[0]
   let next = scene
   let value: TextItem['from'] = ms
   if (link) {
-    const offset = link.plus ?? 0
-    next = moveMarker(scene, link.marker, ms - offset)
+    next = moveMarkers(scene, markers, ms - start)
     value = link
   } else {
     const nearest = scene.markers?.filter(m => m.ms >= low && m.ms <= high && Math.abs(wanted - m.ms) <= snap)
@@ -75,6 +76,8 @@ export function moveCaption(scene: Scene, id: string, side: Side, wanted: number
   const items = next.items.map(i => {
     const key = boundary(i.id)
     if (!key || !isText(i)) return i
+    const ref = i[key]
+    if (typeof ref === 'object' && markers.has(ref.marker)) return i
     const edited = { ...i }
     if (edge && !link) delete edited[key]
     else edited[key] = value
