@@ -1,4 +1,4 @@
-import type { At, Effect, Item, SoundClip, MarkerRef, ResolvedEffect, ResolvedScene, Scene } from './types'
+import type { At, Comment, Effect, Item, SoundClip, MarkerRef, ResolvedEffect, ResolvedScene, Scene } from './types'
 
 // Only cache the numeric output. A caller may edit the original markers between frames.
 const numeric = new WeakSet<Scene>()
@@ -92,4 +92,8 @@ export function playbackScene(source: Scene): ResolvedScene {
   numeric.add(result)
   playable.add(result)
   return result
+}
+
+export function outsideScene(comment: Comment, scene: Scene) {
+  return comment.from < 0 || comment.from >= comment.to || comment.to > scene.ms
 }

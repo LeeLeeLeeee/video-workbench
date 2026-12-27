@@ -1,6 +1,6 @@
 // 연 프로젝트 하나의 상태. 저장, 되돌리기, AI 실행, 승인을 맡는다. Electron을 쓰지 않는다.
 import { isDeepStrictEqual } from 'node:util'
-import { afterTimingEdit, resolveScene } from '../shared/time'
+import { afterTimingEdit, outsideScene, resolveScene } from '../shared/time'
 import { isLayer, layersOf } from '../shared/background'
 import { randomUUID } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -220,6 +220,7 @@ export class Session {
       const comments = this.project.comments.filter((c) => c.state === '대기' && c.scenes.includes(scene))
       const row = this.project.video.scenes.find((s) => s.id === scene)
       if (!row || comments.length === 0) throw new Error('보낼 코멘트가 없습니다.')
+      const prompt = promptFor(this.project, scene, row.file, comments)
       this.lastFailure = null
       const id = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${randomUUID().slice(0, 6)}`
       const record: RunRecord = { id, scene, file: row.file, tool, state: '실행 중', startedAt: new Date().toISOString(), comments: comments.map((c) => c.id) }
@@ -235,7 +236,7 @@ export class Session {
         await this.setComments(record.comments, '실행 중')
         live.agent = await startAgent({
           tool, work: join(folder, 'work'), bin: join(folder, 'bin'), log: join(folder, 'output.log'),
-          prompt: promptFor(this.project, scene, row.file, comments),
+          prompt,
           onActivity: (text) => { if (live.activity !== text) { live.activity = text; this.changed() } }
         })
         void live.agent.ended.then((end) => this.serial(async () => {
@@ -488,6 +489,7 @@ export function checkBackgroundEdit(before: Scene, after: Scene): void {
 
 export function promptFor(project: Project, sceneId: string, file: string, comments: Comment[]): string {
   const scene = project.scenes.find((s) => s.id === sceneId)!
+  if (comments.some(c => outsideScene(c, scene))) throw new Error('씬 밖의 코멘트가 있습니다. 씬을 늘리거나 해당 코멘트를 지워 주세요.')
   const number = String(project.video.scenes.findIndex((s) => s.id === sceneId) + 1).padStart(2, '0')
   const markers = scene.markers?.map((m) => `「${m.name}」(id ${m.id}, ${m.ms}밀리초)`).join(', ')
   const rows = comments.map((c) => {

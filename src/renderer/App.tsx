@@ -5,7 +5,7 @@ import { toScene } from '../core/motion'
 import { mixSound, sceneStart } from '../core/sound'
 import type { AgentTool, Edit, View } from '../preload/api'
 import { replacementProblems } from '../shared/replacement'
-import { resolveScene } from '../shared/time'
+import { outsideScene, resolveScene } from '../shared/time'
 import { drawOrder, layersOf } from '../shared/background'
 import type { Asset, BundleInfo, Comment, Item, Point, Project, Scene, SoundSamples, Transition } from '../shared/types'
 import { listen } from './audio'
@@ -26,7 +26,6 @@ const TOOLS: Tool[] = ['선택', '에셋 추가', '텍스트', '라인 드로잉
 const SPEEDS = [0.5, 0.75, 0.8, 1, 1.25, 1.5, 2]
 const TRANSITIONS: Transition[] = ['컷', '페이드', '디더 디졸브']
 const AGENTS: { id: AgentTool; label: string }[] = [{ id: 'claude', label: 'Claude' }, { id: 'codex', label: 'Codex' }]
-const LISTED = 5
 const PER_PAGE = 8
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -375,6 +374,8 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   }, [])
 
   const mine = waiting(scene.id)
+  const outside = mine.filter(c => outsideScene(c, scene))
+  const firstOutside = useRef<HTMLElement>(null)
   return <div inert={importing}>
     <header className="top">
       <i className="logo"><svg viewBox="0 0 14 14" width="13"><path d="M3 0l10 7-10 7z" /></svg></i><h1>영상 작업실</h1>
@@ -418,12 +419,22 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
           <input autoFocus key={selected} aria-label="코멘트" placeholder="고칠 점" value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') endComment() }} />
           <button className="main" disabled={!words.trim()}>코멘트 추가</button>
         </form>}
-        {mine.length > 0 && !locked && <aside>
-          <h2>코멘트</h2>
-          {mine.slice(0, LISTED).map((c, i) => <article key={c.id}><header><b>{i + 1}</b><span>{itemName(scene, c.item)}</span>
-            <button aria-label="코멘트 지우기" onClick={() => void act(window.film.removeComment(c.id))}>×</button></header><p title={c.text}>{c.text}</p></article>)}
-          {mine.length > LISTED && <small>외 {mine.length - LISTED}건</small>}
-          <button className={range ? 'send' : 'send main'} disabled={Boolean(view.run)} onClick={() => { endComment(); setTool('선택'); void act(window.film.send(scene.id, agent)) }}>코멘트 {mine.length}건 보내기</button>
+        {mine.length > 0 && !locked && <aside className="comments">
+          <h2>코멘트 {mine.length}건</h2>
+          {outside.length > 0 && <div className="outside" role="alert">
+            <button onClick={() => firstOutside.current?.scrollIntoView({ block: 'start' })}>씬 밖 {outside.length}건</button>
+            씬을 늘리거나 표시된 코멘트를 지워 주세요.
+          </div>}
+          <div className="requests" key={scene.id}>
+            {mine.map((c, i) => <article key={c.id} className={outsideScene(c, scene) ? 'outside' : ''}
+              ref={c === outside[0] ? firstOutside : undefined}>
+              <header><b>{i + 1}</b><span title={itemName(scene, c.item)}>{itemName(scene, c.item)}</span>
+                <button aria-label="코멘트 지우기" onClick={() => void act(window.film.removeComment(c.id))}>×</button></header>
+              <small>{seconds(c.from)} – {seconds(c.to)}초</small>
+              <p>{c.text}</p>
+            </article>)}
+          </div>
+          <button className={range ? 'send' : 'send main'} disabled={Boolean(view.run) || outside.length > 0} onClick={() => { endComment(); setTool('선택'); void act(window.film.send(scene.id, agent)) }}>코멘트 {mine.length}건 보내기</button>
             <div className="agents" role="group" aria-label="AI 고르기">{AGENTS.map(({ id, label }) => <button key={id} aria-pressed={agent === id} className={agent === id ? 'on' : ''} onClick={() => setAgent(id)}>{label}</button>)}</div>
         </aside>}
         <Bar words={captionItem} portraits={portraits.map(i => i.id)} onWords={setSelected} scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} tall={sounding} onSeek={seek} onToggle={toggle} onRange={setRange}

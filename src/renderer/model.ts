@@ -257,12 +257,14 @@ export function keyframes(source: Scene): number[] {
   return [...new Set(times.filter((t): t is number => t !== undefined && t > 0 && t < scene.ms))].sort((a, b) => a - b)
 }
 
-/** 코멘트의 처음 구간. 고른 항목에서 지금 시각에 걸리거나 가장 가까운 이펙트, 없으면 애니메이션, 없으면 씬 전체다. */
+/** 자막과 배경은 표시 구간, 그 밖에는 가까운 이펙트, 애니메이션, 씬 전체 순서로 고른다. */
 export function commentRange(source: Scene, id: string, ms: number): [number, number] {
   const scene = resolveScene(source)
   const group = layersOf(scene, id)[0]
-  const layer = group && scene.items.find(i => i.id === group.id)
-  if (layer && (layer.from ?? 0) < scene.ms) return [layer.from ?? 0, Math.min(layer.to ?? scene.ms, scene.ms)]
+  const target = scene.items.find(i => i.id === (group?.id ?? id))
+  if (target && (group || isText(target)) && (target.from ?? 0) < scene.ms) {
+    return [target.from ?? 0, Math.min(target.to ?? scene.ms, scene.ms)]
+  }
   const gap = ([a, b]: [number, number]): number => Math.max(a - ms, ms - b, 0)
   const spans = scene.effects.filter((e) => e.item === id).map((e): [number, number] => [e.at.ms, Math.min(e.at.ms + e.ms, scene.ms)])
   const item = source.items.find((i) => i.id === id)

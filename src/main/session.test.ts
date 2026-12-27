@@ -23,9 +23,9 @@ const DONE = `console.log(JSON.stringify({ type: 'result', subtype: 'success', i
 const files = (): Record<string, string> => Object.fromEntries(['video.json', ...readdirSync(join(root, 'scenes')).map((name) => `scenes/${name}`)]
   .map((file) => [file, readFileSync(join(root, file), 'utf8')]))
 
-async function sent(): Promise<Session> {
+async function sent(to = 1610): Promise<Session> {
   const session = await Session.open(root, { program: '/usr/bin/true', script: '' }, () => undefined)
-  await session.addComment({ scene: 'paths', item: 'knight', from: 840, to: 1610, text: '0.3초 늦게' })
+  await session.addComment({ scene: 'paths', item: 'knight', from: 840, to, text: '0.3초 늦게' })
   await session.send('paths', 'claude')
   return session
 }
@@ -147,7 +147,7 @@ test.each([1500, 2000])('AI가 이미 가려진 이펙트를 지우면 %i ms에�
 scene.effects = scene.effects.filter(e => e.at.ms < 1500)
 fs.writeFileSync(file, JSON.stringify(scene))
 ${DONE}`, 0)
-  const session = await sent()
+  const session = await sent(scene.ms)
   await vi.waitFor(() => expect(session.view().run).toBeNull(), { timeout: 8000 })
   expect(session.view().failure).toMatch(/가려진 작업.*삭제/)
   expect(files()).toEqual(before)
