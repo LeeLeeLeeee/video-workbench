@@ -1,4 +1,6 @@
 // 연 프로젝트 하나의 상태. 저장, 되돌리기, AI 실행, 승인을 맡는다. Electron을 쓰지 않는다.
+import { isDeepStrictEqual } from 'node:util'
+import { isLayer, layersOf } from '../shared/background'
 import { randomUUID } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -370,6 +372,8 @@ export class Session {
     const parsed = sceneSchema.safeParse(data)
     if (!parsed.success) throw new Error(`AI가 만든 씬을 읽을 수 없습니다: ${parsed.error.issues[0]?.message ?? ''}`)
     if (parsed.data.id !== record.scene) throw new Error('AI가 씬 ID를 바꿔 결과를 쓰지 않습니다.')
+    const original = this.project.scenes.find(s => s.id === record.scene)
+    if (original) checkBackgroundEdit(original, parsed.data)
     return data as Scene
   }
 
@@ -400,12 +404,28 @@ async function jsonHashes(root: string): Promise<Record<string, string>> {
   return Object.fromEntries(await Promise.all(files.map(async (file) => [file, (await readFile(join(root, file))).toString('base64')])))
 }
 
-function promptFor(project: Project, sceneId: string, file: string, comments: Comment[]): string {
+export function checkBackgroundEdit(before: Scene, after: Scene): void {
+  const old = before.items.filter(isLayer), next = after.items.filter(isLayer)
+  if (old.length !== next.length) throw new Error('AI가 배경 겹을 빼거나 더해 결과를 쓰지 않습니다.')
+  const moves = new Map<string, unknown[]>()
+  for (const [i, layer] of old.entries()) {
+    const { foot, from, to, ...fixed } = layer
+    const { foot: pos, from: start, to: end, ...changed } = next[i]
+    if (!isDeepStrictEqual(fixed, changed)) throw new Error(`AI가 ${layer.asset}의 배경 겹이나 묶음 값을 바꿔 결과를 쓰지 않습니다.`)
+    const move = [pos[0] - foot[0], pos[1] - foot[1], start, end]
+    if (moves.has(layer.background) && !isDeepStrictEqual(moves.get(layer.background), move))
+      throw new Error(`AI가 ${layer.asset}의 겹을 따로 옮겨 결과를 쓰지 않습니다.`)
+    moves.set(layer.background, move)
+  }
+}
+
+export function promptFor(project: Project, sceneId: string, file: string, comments: Comment[]): string {
   const scene = project.scenes.find((s) => s.id === sceneId)!
   const number = String(project.video.scenes.findIndex((s) => s.id === sceneId) + 1).padStart(2, '0')
   const markers = scene.markers?.map((m) => `「${m.name}」(id ${m.id}, ${m.ms}밀리초)`).join(', ')
   const rows = comments.map((c) => {
-    const target = c.item ? `항목 ${c.item}` : '씬 전체'
+    const layers = layersOf(scene, c.item)
+    const target = layers.length ? `배경 ${layers[0].asset} 묶음 ${layers[0].background} 전체` : c.item ? `항목 ${c.item}` : '씬 전체'
     return `- ${target}, ${c.from}~${c.to}밀리초: 「${c.text}」`
   })
   return [
@@ -413,6 +433,10 @@ function promptFor(project: Project, sceneId: string, file: string, comments: Co
     `고칠 파일은 scenes/${file} 하나입니다(씬 「${scene.title}」). 다른 파일은 고치지 않습니다.`,
     `코멘트의 시각은 이 씬이 시작한 때부터 밀리초입니다. 구간은 어디를 말하는지 알려 주는 표시입니다.`,
     ...rows,
+    ...Array.from(new Set(scene.items.filter(isLayer).map(i => i.background)), key => {
+      const list = layersOf(scene, key).map(i => i.id + '(' + i.animation + ')').join(', ')
+      return `배경 묶음 ${key}의 겹은 ${list}입니다. 함께 움직이므로 모든 겹의 foot을 같은 거리만큼 옮기고 from, to도 맞춥니다. 겹을 빼거나 순서, background, depth, tile 등 묶음 값을 바꾸지 않습니다.`
+    }),
     `코멘트가 말한 것만 바꾸고 나머지 값, 항목 순서, ID는 그대로 둡니다. 동작의 빠르기는 speed만 바꿉니다.`,
     ...(markers ? [`이 씬의 마커: ${markers}. at이나 until에 marker가 있으면 그 마커에, after가 있으면 그 히트스톱이나 슬로 모션의 끝에 연결된 시각입니다.`,
       `「타격을 늦게」처럼 마커가 가리키는 순간을 옮기라는 말이면 markers에서 그 마커의 ms만 바꿉니다. 연결된 이펙트와 소리는 저절로 따라오니 따로 고치지 않습니다.`] : []),

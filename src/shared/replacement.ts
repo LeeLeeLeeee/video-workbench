@@ -13,7 +13,7 @@ export function replacementProblems(current: Asset, next: BundleInfo, scenes: Sc
       }
     }
     const missing = [...required].filter(name => !next.animations.includes(name))
-    if (missing.length) problems.push(`「${scene.title}」(${scene.id}) 씬에 필요한 동작이 없습니다. ${missing.join(', ')}`)
+    if (missing.length) problems.push(`「${scene.title}」(${scene.id}) 씬에 필요한 ${current.kind === 'background' ? '겹' : '동작'}이 없습니다. ${missing.join(', ')}`)
   }
   if (next.missingLoop.length) problems.push('반복 여부(loop)가 빠진 동작이 있습니다. ' + next.missingLoop.join(', '))
   return problems

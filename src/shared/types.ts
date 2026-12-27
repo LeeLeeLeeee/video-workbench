@@ -29,6 +29,7 @@ export type AssetItem = Base & {
   play?: [number, number]
   // Background layer. 0 stays with the camera, 1 is the floor the characters stand on, above 1 is nearer.
   // Layers are left out of the overlap and off-screen checks.
+  background?: string
   depth?: number
   // Repeat sideways without end.
   tile?: boolean
@@ -131,6 +132,7 @@ export interface Motion {
   foot: Point
 }
 export interface Asset {
+  layers?: { id: string; speed: number; repeat?: 'x'; front?: boolean }[]
   portrait?: { face: [number, number, number, number]; bottom: number; facing: 'left' | 'right' | 'front' }
   id: string
   kind: string

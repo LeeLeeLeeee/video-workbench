@@ -5,13 +5,14 @@ import { checkSound, mixSound, sceneStart } from '../core/sound'
 import type { AgentTool, Edit, View } from '../preload/api'
 import { replacementProblems } from '../shared/replacement'
 import { resolveScene } from '../shared/time'
+import { drawOrder, layersOf } from '../shared/background'
 import type { Asset, BundleInfo, Comment, Issue, Item, Point, Project, Scene, SoundSamples, Transition } from '../shared/types'
 import { listen } from './audio'
 import { Portrait } from './PortraitPanel'
 import { caption, dialogue, placeFace, splitFace } from './portrait'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
-import { BASE_POSE, commentRange, isAsset, isText, itemName, mergeScenes, moveItem, moveScene, nextId, removeItem, reorderItem, seconds, setAnimation, setLength, withItem } from './model'
+import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, seconds, setAnimation, setLength, withBackground, withItem } from './model'
 import { BACKGROUND, Sounds } from './Sounds'
 import { LINE_COLOR, Stage, type Tool } from './Stage'
 import { Strip, type Card } from './Strip'
@@ -153,10 +154,13 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
     setMenu({ x, y, items: [
       { label: '뒤에 씬 추가', act: () => {
         const id = nextId(ids, 'scene')
-        const { background } = view.scenes[i]
+        const source = view.scenes[i]
+        const { background } = source
+        const added = withBackground(source, i === index ? ms : source.ms - 1,
+          { id, title: '새 씬', ms: 4000, items: [], effects: [], ...(background && { background }) }, assets.assets)
         const scenes = [...view.video.scenes]
         scenes.splice(i + 1, 0, { id, file: `${id}.json`, transition: '컷' })
-        void save({ video: { ...view.video, scenes }, scenes: { [id]: { id, title: '새 씬', ms: 4000, items: [], effects: [], ...(background && { background }) } } })
+        void save({ video: { ...view.video, scenes }, scenes: { [id]: added } })
           .then((ok) => { if (ok) { setSceneId(id); seek(0) } })
       } },
       // 배경은 씬에 하나라 다르면 뒤 씬의 배경이 사라진다.
@@ -174,11 +178,14 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   const itemMenu = (id: string, x: number, y: number): void => {
     const item = scene.items.find((i) => i.id === id)
     if (!item) return
-    const place = scene.items.indexOf(item)
+    if (isAsset(item) && item.background) return setMenu({ x, y, items: [
+      { label: '배경 묶음 삭제', act: () => { setSelected(''); change(removeItem(scene, id)) } }
+    ] })
+    const forward = reorderItem(scene, id, 1), back = reorderItem(scene, id, -1)
     const overlaps = near?.kind === '겹침' && near.items.includes(id) ? near.items : null
     setMenu({ x, y, items: [
-      { label: '앞으로', off: place === scene.items.length - 1, act: () => change(reorderItem(scene, id, 1)) },
-      { label: '뒤로', off: place === 0, act: () => change(reorderItem(scene, id, -1)) },
+      { label: '앞으로', off: forward === scene, act: () => change(forward) },
+      { label: '뒤로', off: back === scene, act: () => change(back) },
       ...(isAsset(item) ? [1, 2, 3].map((scale) => ({ label: `크기 ${scale}배`, on: item.scale === scale, act: () => change(withItem(scene, id, (i) => ({ ...i, scale }) as Item)) })) : []),
       ...(isText(item) ? [{ label: '글자 크게', act: () => change(withItem(scene, id, (i) => (isText(i) ? { ...i, size: i.size + 1 } : i))) },
         { label: '글자 작게', off: item.size <= 6, act: () => change(withItem(scene, id, (i) => (isText(i) ? { ...i, size: i.size - 1 } : i))) }] : []),
@@ -198,8 +205,9 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   }
 
   const add = (prefix: string, make: (id: string) => Scene): string => {
-    const id = nextId(scene.items.map((i) => i.id), prefix)
-    change(make(id))
+    const id = nextId(itemKeys(scene), prefix)
+    const next = make(id)
+    change(prefix === 'bg' ? next : { ...next, items: drawOrder(next.items, assets.assets) })
     setSelected(id)
     setTool('선택')
     return id
@@ -218,7 +226,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
     const scenes = [...view.video.scenes]
     const id = nextId(scenes.map(s => s.id), 'scene')
     scenes.splice(index + 1, 0, { id, file: id + '.json', transition: '컷' })
-    const { next, rest } = splitFace(scene, face, id)
+    const { next, rest } = splitFace(scene, face, id, ms, assets.assets)
     void save({ video: { ...view.video, scenes }, scenes: { [scene.id]: rest, [id]: next } })
       .then(ok => { if (ok) { setSceneId(id); setSelected(face.id); seek(0) } })
   }
@@ -228,6 +236,10 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
       effects: [...scene.effects, { id: nextId(scene.effects.map((e) => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: Math.round(Math.min(ms, scene.ms - length)) }, ms: length }] }))
   }
   const addAsset = (name: string, asset = assets.assets[name]): void => {
+    if (asset?.kind === 'background') {
+      add('bg', id => placeBackground(scene, asset, id, assets.assets))
+      return
+    }
     const place = asset?.portrait ? placeFace(asset, '가운데') : { scale: 1, flip: false, foot: toScene(scene, ms, [160, 128]) }
     add('asset', (id) => ({ ...scene, items: [...scene.items, { id, asset: name, animation: BASE_POSE, speed: 1, ...place }] }))
   }
@@ -235,7 +247,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   // ---------- 코멘트 ----------
   const beginComment = (id: string): void => {
     pause()
-    setSelected(id)
+    setSelected(layersOf(scene, id)[0]?.background ?? id)
     setRange(commentRange(scene, id, ms))
   }
   const endComment = (): void => { setRange(null); setWords(''); setSelected('') }
@@ -281,7 +293,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
       change({ ...scene, sounds: scene.sounds?.filter((s) => s.id !== clip) })
     }
     else if (locked || !selected || range) return
-    else if (step) { e.preventDefault(); change(moveItem(scene, selected, step[0], step[1])) }
+    else if (step) { e.preventDefault(); change(moveItem(scene, selected, step[0], step[1], assets.assets, ms)) }
     else if (e.key === 'Backspace' || e.key === 'Delete') { setSelected(''); change(removeItem(scene, selected)) }
   }
   useEffect(() => {
@@ -328,7 +340,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
           if (await act(window.film.addAsset(bundle.id).then((n) => { name = n }))) { addAsset(name, (await onAssets()).assets[name]) }
         }} />}
         {range && <form className="ask" onSubmit={(e) => { e.preventDefault(); addComment() }}>
-          <strong>{itemName(scene, selected)}</strong><small>{seconds(range[0])} – {seconds(range[1])}초</small>
+          <strong title={itemName(scene, selected)}>{itemName(scene, selected)}</strong><small>{seconds(range[0])} – {seconds(range[1])}초</small>
           <input autoFocus key={selected} aria-label="코멘트" placeholder="고칠 점" value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') endComment() }} />
           <button className="main" disabled={!words.trim()}>코멘트 추가</button>
         </form>}
@@ -368,9 +380,8 @@ function Assets({ assets, scenes, onPick, onImport, onReplaced }: { assets: Draw
   const [choices, setChoices] = useState<BundleInfo[]>([])
   const [page, setPage] = useState(0)
   useEffect(() => { window.film.bundles().then(setBundles, () => setBundles([])) }, [])
-  // 화면을 다 덮는 배경은 항목으로 놓지 않는다.
-  const own = Object.values(assets.assets).filter((a) => Object.values(a.motions).every((m) => m.width < 320)).map((a) => ({ key: a.name, name: a.name, motion: a.motions[BASE_POSE] ?? Object.values(a.motions)[0], act: () => onPick(a.name) }))
-  const more = bundles.filter((b) => !assets.assets[b.name]).map((b) => ({ key: b.id, name: b.name, motion: null, src: b.preview, act: () => onImport(b) }))
+  const own = Object.values(assets.assets).filter((a) => a.kind === 'background' || Object.values(a.motions).every((m) => m.width < 320)).map((a) => ({ key: a.name, name: a.name, count: a.layers?.length, motion: a.motions[BASE_POSE] ?? Object.values(a.motions)[0], act: () => onPick(a.name) }))
+  const more = bundles.filter((b) => !assets.assets[b.name]).map((b) => ({ key: b.id, name: b.name, count: b.kind === 'background' ? b.animations.length - 1 : 0, motion: null, src: b.preview, act: () => onImport(b) }))
   const all = [...own, ...more]
   const pages = Math.ceil(all.length / PER_PAGE)
   return <section className="assets" aria-label="에셋 고르기">
@@ -378,7 +389,7 @@ function Assets({ assets, scenes, onPick, onImport, onReplaced }: { assets: Draw
       const versions = a.motion ? bundles.filter(b => b.name === a.name && b.revision !== assets.assets[a.name].revision) : []
       return <div key={a.key}>
         <button title={a.name} onClick={a.act}>
-          <span style={{ backgroundImage: `url("${a.motion ? a.motion.src : 'src' in a ? a.src : ''}")`, ...(a.motion && { width: a.motion.width, height: a.motion.height, backgroundSize: 'auto 100%' }) }} />{a.name}</button>
+          <span style={{ backgroundImage: `url("${a.motion ? a.motion.src : 'src' in a ? a.src : ''}")`, ...(a.motion && a.motion.width < 320 && { width: a.motion.width, height: a.motion.height, backgroundSize: 'auto 100%' }) }} />{a.name}{a.count ? ' · 겹 ' + a.count + '장' : ''}</button>
         {versions.length > 0 && <button className="replace" onClick={() => setChoices(versions)}>새 판으로 교체</button>}
       </div>
     })}

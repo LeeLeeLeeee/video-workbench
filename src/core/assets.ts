@@ -8,8 +8,14 @@ import type { Asset, Assets, BundleInfo, Motion, Point, Scene } from '../shared/
 
 const manifest = z.object({
   version: z.int().min(1).max(4), name: z.string().min(1), assetId: z.uuid(),
-  kind: z.enum(['character', 'prop', 'item', 'effect']),
+  kind: z.enum(['character', 'prop', 'item', 'effect', 'background']),
+  exportVersion: z.int().nonnegative().default(0),
   files: z.record(z.string().regex(/^[^./\\][^/\\]*$/), z.hash('sha256'))
+})
+const layer = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/), name: z.string().min(1),
+  file: z.string(), sha256: z.hash('sha256'), speed: z.number().min(0).max(2.5),
+  repeat: z.literal('x').optional(), front: z.literal(true).optional()
 })
 const positive = z.int().positive()
 const point = z.tuple([z.int(), z.int()])
@@ -33,13 +39,14 @@ async function readBundle(dir: string) {
   const raw = await readFile(join(dir, 'export.json'))
   const meta = manifest.parse(JSON.parse(raw.toString()))
   const files = new Map<string, Buffer>()
-  for (const [name, expected] of Object.entries(meta.files)) {
+  async function checked(name: string, expected: string) {
     const file = join(dir, name)
     if (!(await lstat(file)).isFile()) throw new Error(name + ' 파일을 확인하세요.')
     const data = await readFile(file)
     if (createHash('sha256').update(data).digest('hex') !== expected) throw new Error(name + ' 해시가 다릅니다.')
     files.set(name, data)
   }
+  for (const [name, expected] of Object.entries(meta.files)) await checked(name, expected)
   function read(name: string) {
     const bytes = files.get(name)
     if (!bytes) throw new Error(name + ' 파일이 없습니다.')
@@ -64,6 +71,7 @@ async function readBundle(dir: string) {
       foot: foot ?? (m?.anchor ? [m.anchor.x, m.anchor.y] : [Math.floor(width / 2), m?.directionGroundY ?? m?.partRig?.groundY ?? height])
     }
   }
+  let layers: Asset['layers']
   let face: Asset['portrait']
   if (meta.kind === 'character') {
     const spec = z.object({ portrait: portrait.optional().catch(undefined), motions: z.record(z.string(), sheet) }).parse(json('asset.json'))
@@ -72,6 +80,19 @@ async function readBundle(dir: string) {
   } else if (meta.kind === 'effect') {
     const effect = z.object({ sheet: sheet.extend({ file: z.string() }) }).parse(json('effect.json'))
     add('기준그림', effect.sheet.file, effect.sheet)
+  } else if (meta.kind === 'background') {
+    add('기준그림', 'background.png')
+    const spec = z.object({ layers: z.array(layer).min(2).max(5).optional() }).parse(json('asset.json'))
+    const base = motions.기준그림
+    for (const [index, entry] of (spec.layers ?? []).entries()) {
+      const { id, file, sha256, speed, front } = entry
+      if (file !== 'layer-' + id + '.png' || Object.hasOwn(motions, id) ||
+        (front ? speed < 1 || index !== spec.layers!.length - 1 : speed > 1 || index >= 4)) throw new Error('배경 겹의 이름, 순서와 빠르기를 확인하세요.')
+      await checked(file, sha256)
+      add(id, file)
+      if (motions[id].width !== base.width || motions[id].height !== base.height) throw new Error(file + '의 크기가 다릅니다.')
+    }
+    layers = spec.layers
   } else if (meta.kind === 'prop') {
     const prop = z.object({ anchor: point.optional() }).parse(json('prop.json'))
     add('기준그림', 'prop.png', undefined, prop.anchor)
@@ -81,27 +102,41 @@ async function readBundle(dir: string) {
   if (!motions.기준그림) throw new Error('기준 그림이 없습니다.')
   files.set('export.json', raw)
   const revision = createHash('sha256').update(raw).digest('hex')
-  const asset: Asset = { ...(face && { portrait: face }), id: meta.assetId, name: meta.name, kind: meta.kind, revision, motions }
+  const asset: Asset = { ...(layers && { layers }), ...(face && { portrait: face }), id: meta.assetId, name: meta.name, kind: meta.kind, revision, motions }
   const info: BundleInfo = { id: asset.id, name: asset.name, kind: asset.kind, revision, missingLoop,
     preview: motions.기준그림.src, animations: Object.keys(motions) }
-  return { asset, info, files }
+  return { asset, info, files, version: meta.exportVersion }
 }
 
 async function folders(dir: string) {
+  if (!existsSync(dir)) return []
   const entries = await readdir(dir, { withFileTypes: true })
   return entries.filter(e => e.isDirectory() && !e.name.startsWith('.')).map(e => join(dir, e.name))
 }
 
-export async function listBundles(libraryRoot: string): Promise<BundleInfo[]> {
-  const result: BundleInfo[] = []
-  for (const dir of await folders(join(libraryRoot, 'exports'))) {
+async function catalog(libraryRoot: string) {
+  const result = new Map<string, { info: BundleInfo; dir: string; version: number }>()
+  const dirs = await folders(join(libraryRoot, 'exports'))
+  for (const game of await folders(join(libraryRoot, 'exports-by-game'))) dirs.push(...await folders(game))
+  for (const dir of dirs) {
     try {
-      result.push((await readBundle(dir)).info)
+      const { info, version } = await readBundle(dir)
+      if ((result.get(info.id)?.version ?? -1) < version) result.set(info.id, { info, dir, version })
     } catch {
       // Omit unsupported formats (e.g. maps and layered effects) and incomplete exports.
     }
   }
   return result
+}
+
+export async function listBundles(libraryRoot: string): Promise<BundleInfo[]> {
+  return Array.from((await catalog(libraryRoot)).values(), entry => entry.info)
+}
+
+export async function bundleDirectory(libraryRoot: string, id: string) {
+  const entry = (await catalog(libraryRoot)).get(id)
+  if (!entry) throw new Error('aixel 라이브러리에 없는 에셋입니다.')
+  return entry.dir
 }
 
 export async function loadAssets(root: string): Promise<Assets> {

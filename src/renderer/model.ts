@@ -1,6 +1,8 @@
 // 씬 값을 계산하는 함수. 화면과 파일을 모른다.
+import { drawOrder, isLayer, layersOf } from '../shared/background'
 import { resolveScene } from '../shared/time'
-import type { AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Video } from '../shared/types'
+import { corner, shift as offsetAt, viewAt } from '../core/motion'
+import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Video } from '../shared/types'
 import { detach, keepEnds, linkedTo } from './timing'
 
 export const BASE_POSE = '기준그림'
@@ -20,6 +22,8 @@ export function nextId(used: Iterable<string>, prefix: string): string {
 
 export function itemName(scene: Scene, id: string): string {
   const item = scene.items.find((i) => i.id === id)
+  const layers = layersOf(scene, id)
+  if (layers.length) return `${layers[0].asset} · 겹 ${layers.length}장`
   if (!item) return '씬 전체'
   if (isAsset(item)) return item.asset
   return isText(item) ? item.text : '라인'
@@ -30,13 +34,67 @@ export const withItem = (scene: Scene, id: string, change: (item: Item) => Item)
 
 const shift = ([x, y]: Point, dx: number, dy: number): Point => [x + dx, y + dy]
 
-export const moveItem = (scene: Scene, id: string, dx: number, dy: number): Scene => withItem(scene, id, (item) => {
+export const itemKeys = (scene: Scene) => new Set(scene.items.flatMap(i => isLayer(i) ? [i.id, i.background] : [i.id]))
+
+export function placeBackground(scene: Scene, asset: Asset, id: string, assets: Assets = {}): Scene {
+  const layers = asset.layers ?? [{ id: BASE_POSE, speed: 0 }]
+  const used = itemKeys(scene)
+  const back: AssetItem[] = [], front: AssetItem[] = []
+  for (const layer of layers) {
+    const motion = asset.motions[layer.id]
+    const key = used.has(id) ? nextId(used, 'bg') : id
+    used.add(key)
+    const items = layer.front ? front : back
+    items.push({ id: key, asset: asset.name, background: id, animation: layer.id, scale: 1, flip: false, speed: 1,
+      depth: layer.speed, tile: layer.repeat === 'x', foot: [motion.foot[0], 180 - motion.height + motion.foot[1]] })
+  }
+  return { ...scene, items: drawOrder([...back, ...scene.items, ...front], { ...assets, [asset.name]: asset }) }
+}
+
+// 현재 보이는 배경만 이어 받는다. 새 씬에 원래 씬의 마커나 카메라 이동을 남기지 않는다.
+export function withBackground(source: Scene, ms: number, next: Scene, assets: Assets): Scene {
+  const at = Math.min(ms, source.ms - 1)
+  const current = resolveScene(source)
+  const layers = current.items.filter(i => isLayer(i) && (i.from ?? 0) <= at && (i.to ?? Infinity) > at)
+  if (!layers.length) return next
+  const view = viewAt(current, at)
+  const effects = [...next.effects]
+  if (view.k !== 6) effects.push({ id: nextId(effects.map(e => e.id), 'camera'), effect: '카메라', item: '', at: { ms: 0 }, ms: 0, zoom: view.k / 6 })
+  const origin = corner({ ...view, x: 160, y: 90 })
+  const copies = layers.filter(i => 'asset' in i).map(({ from, to, play, ...i }): AssetItem => {
+    const [x, y] = corner(view, i.depth), [dx, dy] = offsetAt(current, i.id, at)
+    return { ...i, foot: shift(i.foot, dx + origin[0] - x, dy + origin[1] - y) }
+  })
+  return { ...next, items: drawOrder([...copies, ...next.items], assets), effects }
+}
+
+export function moveItem(scene: Scene, id: string, dx: number, dy: number, assets?: Assets, ms = 0): Scene {
+  const layers = layersOf(scene, id)
+  const sky = layers[0]
+  if (!sky) return moveOne(scene, id, dx, dy)
+  const motion = assets?.[sky.asset]?.motions[sky.animation]
+  if (motion) {
+    const v = viewAt(scene, ms)
+    const [x, y] = corner(v, sky.depth)
+    const left = x + motion.foot[0] - sky.foot[0], top = y + motion.foot[1] - sky.foot[1]
+    if (!sky.tile && motion.width >= v.w) dx = Math.max(left + v.w - motion.width, Math.min(left, dx))
+    if (motion.height >= v.h) dy = Math.max(top + v.h - motion.height, Math.min(top, dy))
+  }
+  return { ...scene, items: scene.items.map(i => isLayer(i) && layers.includes(i) ? { ...i, foot: shift(i.foot, dx, dy) } : i) }
+}
+
+const moveOne = (scene: Scene, id: string, dx: number, dy: number): Scene => withItem(scene, id, (item) => {
   if (isAsset(item)) return { ...item, foot: shift(item.foot, dx, dy) }
   if (isText(item)) return { ...item, center: shift(item.center, dx, dy) }
   return { ...item, line: item.line.map((p) => shift(p, dx, dy)) }
 })
 
 export function removeItem(scene: Scene, id: string): Scene {
+  const layers = layersOf(scene, id)
+  return layers.length ? layers.reduce((s, i) => removeOne(s, i.id), scene) : removeOne(scene, id)
+}
+
+function removeOne(scene: Scene, id: string): Scene {
   const allowOverlap = scene.allowOverlap?.filter((pair) => !pair.includes(id))
   return keepEnds({ ...scene, items: scene.items.filter((i) => i.id !== id), effects: scene.effects.filter((e) => e.item !== id && !('follow' in e && e.follow === id)).map((e): Effect => {
     if (!('behind' in e) || e.behind !== id) return e
@@ -51,6 +109,8 @@ export function reorderItem(scene: Scene, id: string, by: 1 | -1): Scene {
   const at = items.findIndex((i) => i.id === id)
   const to = at + by
   if (at < 0 || to < 0 || to >= items.length) return scene
+  if (isLayer(items[at]) || isLayer(items[to])) return scene
+  if (items.some(isLayer) && isText(items[at]) !== isText(items[to])) return scene
   ;[items[at], items[to]] = [items[to], items[at]]
   return { ...scene, items }
 }
@@ -115,7 +175,8 @@ export function mergeScenes(first: Scene, b: Scene): Scene {
       return [id, name]
     }))
   }
-  const itemIds = names(a.items, b.items)
+  const keys = (s: Scene) => Array.from(itemKeys(s), id => ({ id }))
+  const itemIds = names(keys(a), keys(b))
   const effectIds = names(a.effects, b.effects)
   const markerIds = names(a.markers, b.markers)
   const soundIds = names(a.sounds, b.sounds)
@@ -127,7 +188,7 @@ export function mergeScenes(first: Scene, b: Scene): Scene {
   const items = [
     ...a.items.map((i, n): Item => ({ ...i, to: typeof i.to === 'object' && nowA.items[n]!.to! <= a.ms ? i.to : Math.min(nowA.items[n]!.to ?? a.ms, a.ms) })),
     ...b.items.map((i, n): Item => ({
-      ...i, id: itemIds.get(i.id)!, from: typeof i.from === 'object' ? ref(i.from) : (i.from ?? 0) + a.ms,
+      ...i, id: itemIds.get(i.id)!, ...(isAsset(i) && i.background && { background: itemIds.get(i.background) }), from: typeof i.from === 'object' ? ref(i.from) : (i.from ?? 0) + a.ms,
       to: typeof i.to === 'object' && nowB.items[n]!.to! <= b.ms ? ref(i.to) : Math.min(nowB.items[n]!.to ?? b.ms, b.ms) + a.ms,
       ...(isAsset(i) && i.play && { play: [i.play[0] + a.ms, i.play[1] + a.ms] as [number, number] })
     }))
@@ -171,6 +232,9 @@ export function keyframes(source: Scene): number[] {
 /** 코멘트의 처음 구간. 고른 항목에서 지금 시각에 걸리거나 가장 가까운 이펙트, 없으면 애니메이션, 없으면 씬 전체다. */
 export function commentRange(source: Scene, id: string, ms: number): [number, number] {
   const scene = resolveScene(source)
+  const group = layersOf(scene, id)[0]
+  const layer = group && scene.items.find(i => i.id === group.id)
+  if (layer) return [layer.from ?? 0, layer.to ?? scene.ms]
   const gap = ([a, b]: [number, number]): number => Math.max(a - ms, ms - b, 0)
   const spans = scene.effects.filter((e) => e.item === id).map((e): [number, number] => [e.at.ms, Math.min(e.at.ms + e.ms, scene.ms)])
   const item = source.items.find((i) => i.id === id)

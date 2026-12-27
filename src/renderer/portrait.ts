@@ -1,5 +1,5 @@
-import type { Asset, AssetItem, Point, Scene, Effect, MarkerRef } from '../shared/types'
-import { BASE_POSE, nextId, removeItem } from './model'
+import type { Assets, Asset, AssetItem, Point, Scene, Effect, MarkerRef } from '../shared/types'
+import { BASE_POSE, nextId, removeItem, withBackground } from './model'
 import { resolveScene } from '../shared/time'
 import { detach, FRAME } from './timing'
 
@@ -67,7 +67,7 @@ function same(a: MarkerRef, b: MarkerRef) {
   return a.marker === b.marker && (a.plus ?? 0) === (b.plus ?? 0)
 }
 
-export function splitFace(scene: Scene, face: AssetItem, id: string) {
+export function splitFace(scene: Scene, face: AssetItem, id: string, ms = 0, assets: Assets = {}) {
   const items = scene.items.filter(item => {
     if (!('text' in item)) return item.id === face.id
     const { from, to } = item
@@ -79,5 +79,5 @@ export function splitFace(scene: Scene, face: AssetItem, id: string) {
   const effects = detach(scene, ref => 'after' in ref).effects.filter(e => moved.has(e.item))
   const markers = scene.markers?.map(({ endOf, ...m }) => endOf && effects.some(e => e.id === endOf) ? { ...m, endOf } : m)
   const next: Scene = { id, title: face.asset, ms: scene.ms, background: scene.background, items, markers, effects }
-  return { next, rest: items.reduce((s, i) => removeItem(s, i.id), scene) }
+  return { next: withBackground(scene, ms, next, assets), rest: items.reduce((s, i) => removeItem(s, i.id), scene) }
 }

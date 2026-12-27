@@ -1,0 +1,105 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, onTestFinished, test } from 'vitest'
+import { drawOrder, layersOf } from '../shared/background'
+import type { Asset, AssetItem, Scene } from '../shared/types'
+import { checkBackgroundEdit, promptFor } from '../main/session'
+import { splitFace } from '../renderer/portrait'
+import { isAsset, itemName, mergeScenes, moveItem, placeBackground, reorderItem, withBackground } from '../renderer/model'
+import { bundleDirectory, importBundle, listBundles, replaceBundle } from './assets'
+import { corner, viewAt } from './motion'
+
+test('게임으로 보낸 최신 판의 겹마다 카메라 깊이를 쓰고, 필요한 겹이 빠지면 교체를 막는다', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'film-layers-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const assetId = randomUUID()
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+  const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
+  async function send(dir: string, exportVersion: number, name: string) {
+    await mkdir(dir, { recursive: true })
+    const layers = ['sky', name].map((id, index) => ({
+      id, name: id, speed: index ? 1.2 : 0.1, file: 'layer-' + id + '.png', sha256: hash(png), ...(index && { front: true })
+    }))
+    for (const layer of layers) await writeFile(join(dir, layer.file), png)
+    const spec = JSON.stringify({ layers })
+    await writeFile(join(dir, 'background.png'), png)
+    await writeFile(join(dir, 'asset.json'), spec)
+    await writeFile(join(dir, 'export.json'), JSON.stringify({
+      version: 2, assetId, exportVersion, name: '동산', kind: 'background', files: { 'asset.json': hash(spec), 'background.png': hash(png) }
+    }))
+  }
+  const old = join(root, 'exports', assetId), latest = join(root, 'exports-by-game', 'demo', assetId)
+  await send(old, 1, 'tree')
+  await send(latest, 2, 'grass')
+  expect(await bundleDirectory(root, assetId)).toBe(latest)
+  const current = await importBundle(root, latest)
+  const scene = placeBackground({ id: 'one', title: '걷기', ms: 1000, items: [], effects: [
+    { id: 'pan', effect: '카메라', item: '', at: { ms: 0 }, ms: 1000, center: [260, 90] }
+  ] }, current, 'bg')
+  const view = viewAt(scene, 1000)
+  expect(scene.items.filter(isAsset).map(i => corner(view, i.depth)[0])).toEqual([10, 120])
+  await writeFile(join(latest, 'layer-grass.png'), 'changed')
+  const [candidate] = await listBundles(root)
+  expect(candidate.animations).toContain('tree')
+  await expect(replaceBundle(root, current, [scene], old, candidate.revision)).rejects.toThrow('grass')
+})
+
+const motion = { src: '', width: 640, height: 270, foot: [320, 270] as [number, number], durations: [100], loop: true }
+const field: Asset = { id: 'field', name: '들판', revision: '1', kind: 'background',
+  motions: { sky: motion, hill: motion, grass: motion },
+  layers: [{ id: 'sky', speed: 0.1 }, { id: 'hill', speed: 0.4 }, { id: 'grass', speed: 1, front: true }] }
+const assets = { 들판: field }
+const empty: Scene = { id: 'one', title: '걷기', ms: 1000, items: [], effects: [] }
+const face: AssetItem = { id: 'face', asset: '톨', foot: [160, 150], scale: 1, flip: false, speed: 1, animation: '웃음' }
+const bg = placeBackground(empty, field, 'bg')
+
+test('뒤 겹, 인물과 선, 앞 겹, 글자 순서 안에서만 바꾼다', () => {
+  const old: Scene = { ...empty, items: [{ id: 't', text: '안녕', center: [160, 150], size: 12 }, face] }
+  expect(drawOrder(old.items, assets)).toBe(old.items)
+  const scene = placeBackground(old, field, 'bg')
+  const items = drawOrder([...scene.items, { id: 'line', line: [], color: '#000000' }], assets)
+  expect(items.map(i => i.id)).toEqual(['bg', 'bg-1', 'face', 'line', 'bg-2', 't'])
+  const current = { ...scene, items }
+  expect(reorderItem(current, 'face', -1)).toBe(current)
+  expect(reorderItem(current, 'line', 1)).toBe(current)
+  expect(reorderItem(current, 'face', 1).items[2].id).toBe('line')
+})
+
+test('한 겹을 골라도 배경 전체에 요청하고 겹 일부만 바꾼 답을 막는다', () => {
+  expect(itemName(bg, 'bg-2')).toBe('들판 · 겹 3장')
+  const prompt = promptFor({ scenes: [bg], comments: [], assets, video: { title: '들판', width: 320, height: 180, fps: 60,
+    scenes: [{ id: bg.id, file: 'one.json', transition: '컷' }] } }, bg.id, 'one.json',
+    [{ id: 'c', item: 'bg-2', from: 0, to: 1000, scenes: [bg.id], state: '대기', text: '옮겨 줘' }])
+  expect(prompt).toContain('들판 묶음 bg 전체')
+  expect(prompt).toContain('bg(sky), bg-1(hill), bg-2(grass)')
+  const moved = moveItem(bg, 'bg-2', 2, 1)
+  checkBackgroundEdit(bg, moved)
+  expect(() => checkBackgroundEdit(bg, { ...bg, items: bg.items.slice(1) })).toThrow('배경 겹')
+  for (const change of [{ background: 'other' }, { depth: 2 }, { foot: [4, 3] as [number, number] }]) {
+    const items = bg.items.filter(isAsset)
+    items[1] = { ...items[1], ...change }
+    expect(() => checkBackgroundEdit(bg, { ...bg, items })).toThrow('들판')
+  }
+})
+
+test('두 방법으로 씬을 만들 때 현재 카메라에서 보이는 겹의 위치와 배율을 잇는다', () => {
+  const scene: Scene = { ...bg, items: [...bg.items, face], effects: [
+    { id: 'pan', effect: '카메라', item: '', at: { ms: 0 }, ms: 1000, center: [341, 65], zoom: 2 }
+  ] }
+  const position = (s: Scene, ms: number) => layersOf(s, 'bg').map(i => {
+    const v = viewAt(s, ms), [x, y] = corner(v, i.depth)
+    return [(i.foot[0] - x) * v.k, (i.foot[1] - y) * v.k, v.k]
+  })
+  const { next, rest } = splitFace(scene, face, 'two', 583, assets)
+  expect(layersOf(rest, 'bg')).toHaveLength(3)
+  for (const s of [next, withBackground(scene, 583, empty, assets)]) expect(position(s, 0)).toEqual(position(scene, 583))
+})
+
+test('첫 겹이 사라진 묶음도 합칠 때 앞 씬과 이름이 겹치지 않는다', () => {
+  const merged = mergeScenes(bg, { ...bg, id: 'b', items: bg.items.slice(1) })
+  const other = merged.items.at(-1)!
+  expect(layersOf(merged, other.id).map(i => i.animation)).toEqual(['hill', 'grass'])
+  expect(layersOf(merged, 'bg')).toHaveLength(3)
+})

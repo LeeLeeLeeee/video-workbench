@@ -72,7 +72,7 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
     follow((p) => {
       const by = isText(scene.items.find((i) => i.id === id)!) ? 1 : zoom
       const [dx, dy] = [Math.round((p[0] - start[0]) / by), Math.round((p[1] - start[1]) / by)]
-      moved = dx || dy ? moveItem(scene, id, dx, dy) : null
+      moved = dx || dy ? moveItem(scene, id, dx, dy, assets.assets, ms) : null
       onChange(moved)
     }, () => { if (moved) onMove(moved) })
   }
@@ -92,9 +92,11 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
     <canvas ref={canvas} width={1920} height={1080} aria-label="캔버스" />
     {issue?.boxes.map((b) => <Frame key={b.id} box={b} tone="bad" scale={SCALE} />)}
     {issue && <p className="why" role="status">{issue.message}</p>}
-    {box && !editing && <Frame box={box} tone="on" scale={SCALE} />}
-    {box && badge && <b className="badge" style={{ left: (box.x + box.w) * SCALE + 4, top: box.y * SCALE - 4 }}>{badge}</b>}
-    {box && item && isAsset(item) && !assets.assets[item.asset]?.portrait && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
+    {item && isAsset(item) && item.background && !issue && !locked && tool === '선택' &&
+      <b className="why" style={{ color: "var(--act)" }}>{item.asset} · 겹 {scene.items.filter(i => isAsset(i) && i.background === item.background).length}장</b>}
+    {box && !editing && !(item && isAsset(item) && item.background) && <Frame box={box} tone="on" scale={SCALE} />}
+    {box && badge && <b className="badge" style={{ left: Math.max(18, Math.min(942, (box.x + box.w) * SCALE + 4)), top: Math.max(18, Math.min(522, box.y * SCALE - 4)) }}>{badge}</b>}
+    {box && item && isAsset(item) && !item.background && !assets.assets[item.asset]?.portrait && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
       style={{ left: Math.min(960 - 100, Math.max(100, (box.x + box.w / 2) * SCALE)), top: Math.max(4, box.y * SCALE - 42) }}>
       <button title="애니메이션" onClick={popup('애니메이션')}>{item.animation === '기준그림' ? '서기' : item.animation}</button>
       <button title="재생 속도" onClick={popup('재생 속도')}>{item.speed}배</button>

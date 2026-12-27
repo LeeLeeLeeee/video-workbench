@@ -16,7 +16,7 @@ const item = z.union([
     ...base, asset: name, animation: name, speed: z.number().positive(),
     flip: z.boolean(), scale: z.int().positive(), foot: point,
     play: z.tuple([ms, ms]).refine(([a, b]) => a < b).optional(),
-    depth: z.number().min(0).max(4).optional(), tile: z.boolean().optional()
+    depth: z.number().min(0).max(4).optional(), tile: z.boolean().optional(), background: id.optional()
   }),
   z.strictObject({ ...base, text: name, wrap: z.int().positive().optional(), center: point, size: z.int().positive(), color: color.optional() }),
   z.strictObject({ ...base, line: z.array(point).min(2), color })

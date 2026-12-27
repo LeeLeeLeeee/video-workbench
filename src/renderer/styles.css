@@ -59,7 +59,7 @@ aside small { color: var(--dim); text-align: center; }
 .agents button:first-child { border-radius: 6px 0 0 6px; }
 .agents button:last-child { border-radius: 0 6px 6px 0; }
 .ask { position: absolute; left: 430px; top: 490px; width: 670px; height: 56px; padding: 0 11px 0 18px; display: flex; align-items: center; gap: 14px; border: 2px solid var(--act); border-radius: 8px; background: #1b1b1e; }
-.ask strong { color: var(--act); font-size: 15px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask strong { color: var(--act); font-size: 15px; max-width: 225px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask small { font-size: 14px; color: var(--dim); white-space: nowrap; }
 .ask input { flex: 1; min-width: 0; height: 28px; padding-left: 14px; border-left: 1px solid var(--edge); font-size: 18px; }
 .ask button { height: 34px; }

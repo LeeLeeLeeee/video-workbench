@@ -1,3 +1,4 @@
+import { drawOrder } from '../shared/background'
 import { resolveScene } from '../shared/time'
 import type { ResolvedItem, Assets, Box, Issue, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
 import { checkTiming, clamp, corner, curve, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
@@ -280,7 +281,7 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       else drawSpeedLines(small!, e, ms, v)
     }
   }
-  for (const item of scene.items) {
+  for (const item of drawOrder(scene.items, a.assets)) {
     const { id } = item
     drawExtras(id)
     if (ms < (item.from ?? 0) || ms >= (item.to ?? Infinity)) continue
