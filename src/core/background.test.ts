@@ -132,3 +132,10 @@ test('화면 크기로 줄인 뒤에는 끌어도 배경 밖이 드러나지 않
   const moved = moveItem(bg, 'bg-1', -1000, 1000, assets)
   expect(layersOf(moved, 'bg').map(i => i.foot)).toEqual([[106, 180], [106, 180], [106, 180]])
 })
+
+test('새 배경은 먼저 놓은 배경 위에 보이고 인물은 두 묶음의 앞뒤 겹 사이에 남는다', () => {
+  const original = placeBackground({ ...empty, items: [face] }, field, 'first')
+  const both = placeBackground(original, field, 'next', assets)
+  expect(both.items.map(i => i.id)).toEqual(['first', 'bg-1', 'next', 'bg-3', 'face', 'bg-2', 'bg-4'])
+  expect(original.items.map(i => i.id)).toEqual(['first', 'bg-1', 'face', 'bg-2'])
+})

@@ -55,17 +55,16 @@ export function resizeBackground(scene: Scene, id: string, assets: Assets, fit: 
 export function placeBackground(scene: Scene, asset: Asset, id: string, assets: Assets = {}): Scene {
   const layers = asset.layers ?? [{ id: BASE_POSE, speed: 0 }]
   const used = itemKeys(scene)
-  const back: AssetItem[] = [], front: AssetItem[] = []
+  const items = [...scene.items]
   for (const layer of layers) {
     const motion = asset.motions[layer.id]
     const key = used.has(id) ? nextId(used, 'bg') : id
     used.add(key)
     const { scale, foot } = backgroundSize(motion, true)
-    const items = layer.front ? front : back
     items.push({ id: key, asset: asset.name, background: id, animation: layer.id, scale, flip: false, speed: 1,
       depth: layer.speed, tile: layer.repeat === 'x', foot })
   }
-  return { ...scene, items: drawOrder([...back, ...scene.items, ...front], { ...assets, [asset.name]: asset }) }
+  return { ...scene, items: drawOrder(items, { ...assets, [asset.name]: asset }) }
 }
 
 // 현재 보이는 배경만 이어 받는다. 새 씬에 원래 씬의 마커나 카메라 이동을 남기지 않는다.
