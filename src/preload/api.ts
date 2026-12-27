@@ -40,8 +40,8 @@ export interface FilmApi {
   stop(): Promise<void>
   approve(scene: string): Promise<void>
   reject(scene: string, again?: NewComment): Promise<void>
-  /** 저장한 파일의 경로. 취소하면 null. */
-  exportVideo(): Promise<string | null>
+  /** 저장한 파일의 경로와 그동안 바뀐 씬 번호. 취소하면 null. */
+  exportVideo(): Promise<{ file: string; changed: number[] } | null>
   cancelExport(): Promise<void>
   onView(listener: (view: View) => void): () => void
   onExport(listener: (fraction: number) => void): () => void

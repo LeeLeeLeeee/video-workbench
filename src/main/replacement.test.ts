@@ -34,15 +34,17 @@ async function fixture() {
 
 test('새 번호로 교체하고 한 번에 파일과 화면을 복원한다', async () => {
   const { session, root, old, id, spec, publish, replace } = await fixture()
-  const before = session.view().scenes
+  const start = session.snapshot()
   spec.motions.돌기.loop = false
   await replace((await publish()).revision)
+  expect(await session.changedScenes(start)).toEqual([1, 4])
   expect(session.assets[name].id).toBe(id)
   expect((await loadAssets(root))[name].motions.돌기.loop).toBe(false)
   expect(await session.undo()).toBe(true)
   expect(session.assets[name]).toEqual(old)
   expect((await loadAssets(root))[name]).toEqual(old)
-  expect(session.view().scenes).toEqual(before)
+  expect(session.view().scenes).toEqual(start.scenes)
+  expect(await session.changedScenes(start)).toEqual([])
   expect(session.view().canUndo).toBe(false)
 })
 
@@ -101,4 +103,17 @@ test('같은 번호로 설치한 뒤 다시 읽기에 실패하면 원래 폴더
   expect(await readdir(dir)).toEqual(before)
   expect((await loadAssets(root))[name]).toEqual(old)
   expect(session.view().canUndo).toBe(false)
+})
+
+test('내보내는 동안 바꾼 소리를 쓰는 씬과 배경음이 바뀐 경우를 가린다', async () => {
+  const { session } = await fixture()
+  const start = session.snapshot()
+  const { sounds, video } = session.view()
+  await session.edit({ sounds: { ...sounds, 돌진: { ...sounds.돌진, skip: 100 } } })
+  expect(await session.changedScenes(start)).toEqual([3])
+  await session.undo()
+  await session.edit({ video: { ...video, backgroundSound: { ...video.backgroundSound!, volume: -10 } } })
+  expect(await session.changedScenes(start)).toEqual([1, 2, 3, 4])
+  await session.undo()
+  expect(await session.changedScenes(start)).toEqual([])
 })

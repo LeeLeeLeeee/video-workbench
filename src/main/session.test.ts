@@ -189,3 +189,22 @@ test.each(['marker', 'start', 'cut', 'hidden'] as const)('AI가 끝에 걸친 �
   expect(session.view().failure).toBeNull()
   expect(session.view().reviews.paths).toBeDefined()
 }, 15000)
+
+test('내보내는 동안 고친 씬만 찾고 되돌리기와 순서 변경, 마지막 씬 삭제를 반영한다', async () => {
+  const session = await Session.open(root, { program: '', script: '' }, () => undefined)
+  const start = session.snapshot()
+  const { video, scenes } = start
+  const last = scenes[2]
+  await session.edit({ scenes: { [last.id]: { ...last, items: last.items.map(item =>
+    'text' in item && item.text === '세 번째 길' ? { ...item, text: '기사의 길' } : item) } } })
+  expect(await session.changedScenes(start)).toEqual([3])
+  await session.undo()
+  expect(await session.changedScenes(start)).toEqual([])
+  await session.edit({ video: { ...video, scenes: [...video.scenes].reverse() } })
+  expect(await session.changedScenes(start)).toEqual([1, 3])
+  await session.undo()
+  await session.edit({ video: { ...video, scenes: video.scenes.slice(0, 2) }, scenes: { [last.id]: null } })
+  expect(await session.changedScenes(start)).toEqual([3])
+  await session.undo()
+  expect(await session.changedScenes(start)).toEqual([])
+})

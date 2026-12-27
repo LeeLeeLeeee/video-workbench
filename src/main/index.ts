@@ -82,14 +82,15 @@ const handlers: { [K in Exclude<keyof FilmApi, 'onView' | 'onExport'>]: FilmApi[
   reject: (scene, again) => need().reject(scene, again),
   async exportVideo() {
     if (exporting) throw new Error('이미 내보내는 중입니다.')
-    const project = need().snapshot()
+    const source = need()
+    const project = source.snapshot()
     const output = process.env.FILM_EXPORT ?? (await dialog.showSaveDialog(win!, { title: '내보내기', defaultPath: `${project.video.title}.mp4` })).filePath
     if (!output) return null
     exporting = new AbortController()
     const { signal } = exporting
     try {
       await renderVideo(project, output, (fraction) => win?.webContents.send('export', fraction), signal)
-      return output
+      return { file: output, changed: await source.changedScenes(project) }
     } catch (error) {
       if (signal.aborted) return null
       throw error

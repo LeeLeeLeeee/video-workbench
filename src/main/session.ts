@@ -83,6 +83,31 @@ export class Session {
   /** 렌더링에 넘기는 지금 프로젝트. */
   snapshot(): Project { return structuredClone(this.project) }
 
+  /** 내보낸 영상의 위치를 기준으로, 렌더링이 끝날 때까지 들어온 저장과 되돌리기까지 비교한다. */
+  async changedScenes(start: Project): Promise<number[]> {
+    await this.queue.catch(() => undefined)
+    const now = this.project
+    const assetChanged = (name: string) => start.assets[name]?.revision !== now.assets[name]?.revision
+    const soundChanged = (name: string) => {
+      const before = start.sounds?.[name]
+      const after = now.sounds?.[name]
+      return before?.file !== after?.file || before?.skip !== after?.skip
+    }
+    const bg = start.video.backgroundSound
+    const musicChanged = !isDeepStrictEqual(bg, now.video.backgroundSound) || (bg && soundChanged(bg.sound))
+    const changed: number[] = []
+    for (let i = 0; i < Math.max(start.scenes.length, now.scenes.length); i++) {
+      const scene = start.scenes[i]
+      if (musicChanged || !scene || !isDeepStrictEqual(scene, now.scenes[i])
+        || start.video.scenes[i].transition !== now.video.scenes[i].transition
+        || (scene.background && assetChanged(scene.background))
+        || scene.items.some(item => 'asset' in item && assetChanged(item.asset))
+        || scene.effects.some(effect => effect.effect === '입자' && effect.asset && assetChanged(effect.asset))
+        || scene.sounds?.some(clip => soundChanged(clip.sound))) changed.push(i + 1)
+    }
+    return changed
+  }
+
   // ---------- 고치기 ----------
 
   edit(edit: Edit): Promise<void> {

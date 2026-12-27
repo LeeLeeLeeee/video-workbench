@@ -67,7 +67,9 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [comparing, setComparing] = useState(false)
   const [agent, setAgent] = useState<AgentTool>('claude')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<string | { file: string; changed: number[] }>('')
+  const outdated = typeof notice !== 'string'
+  const noticeText = outdated ? `${notice.file} · ${notice.changed.join(', ')}번 씬은 고치기 전 내용입니다` : notice
   const [progress, setProgress] = useState<number | null>(null)
   /** 소리 줄을 열었는지, 거기서 고른 소리. */
   const [sounding, setSounding] = useState(false)
@@ -292,7 +294,11 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   const exportVideo = (): void => {
     if (progress !== null) return void window.film.cancelExport()
     setProgress(0)
-    void act(window.film.exportVideo().then((file) => { if (file) setNotice(`${base(file)} 저장함`) })).finally(() => setProgress(null))
+    void act(window.film.exportVideo().then(result => {
+      if (!result) return
+      const file = base(result.file)
+      setNotice(result.changed.length ? { file, changed: result.changed } : `${file} 저장함`)
+    })).finally(() => setProgress(null))
   }
 
   // ---------- 글쇠 ----------
@@ -326,10 +332,10 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
       <button className="project" title="다른 프로젝트 열기" onClick={onOpen}>/&nbsp;&nbsp; {view.video.title}</button>
       {view.run ? <><p className="run" role="status"><i />{view.run.tool === 'claude' ? 'Claude' : 'Codex'} {view.run.stopping ? '멈추는 중' : '실행 중'} · 씬 {view.video.scenes.findIndex((s) => s.id === view.run!.scene) + 1} {view.run.activity} · <Minutes since={view.run.startedAt} /></p>
         <button disabled={view.run.stopping} onClick={() => void act(window.film.stop())}>멈추기</button></>
-        : notice && <p className="notice" role="alert" title={notice}>{notice}</p>}
+        : notice && <p className="notice" role="alert" title={noticeText}>{noticeText}</p>}
       <span className="saved">{draft ? '저장 중' : '저장됨'}</span>
       <button disabled={!view.canUndo} onClick={() => void undo()}>되돌리기</button>
-      <button className="wide" disabled={progress === null && !complete} title={complete ? '' : '모든 씬이 완료면 켜집니다'} onClick={exportVideo}>{progress === null ? '내보내기' : `${Math.round(progress * 100)}% · 취소`}</button>
+      <button className="wide" disabled={progress === null && !complete} title={complete ? '' : '모든 씬이 완료면 켜집니다'} onClick={exportVideo}>{progress === null ? outdated ? '다시 내보내기' : '내보내기' : `${Math.round(progress * 100)}% · 취소`}</button>
     </header>
     {comparing && review ? <Compare key={scene.id} before={saved} after={review} assets={assets} issues={[...check(review), ...checkSound(project(reviewed)).filter((i) => i.scene === scene.id)].filter((i) => !issues[scene.id].some((old) => old.kind === i.kind && old.items.join() === i.items.join()))}
       length={(sound) => Math.max(0, (samples[sound]?.length ?? 0) / 48 - (view.sounds[sound]?.skip ?? 0))}
