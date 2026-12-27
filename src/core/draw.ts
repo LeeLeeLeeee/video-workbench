@@ -456,7 +456,8 @@ export function* contrastSteps(source: Source, id: string, a: DrawAssets, choice
   const item = scene.items.find(i => i.id === id)
   if (!item || !('text' in item)) return worst
   const checks = choices.map(c => lowContrast(c))
-  if (!checks.some(Boolean) && !effectsFor(scene, id).some(e => e.effect === '딤')) return worst
+  const dims = effectsFor(scene, id).filter(e => e.effect === '딤')
+  if (!checks.some(Boolean) && !dims.length) return worst
   const ctx = ctx2d()
   const end = Math.min(item.to ?? source.ms, source.ms)
   for (let ms = Math.max(0, item.from ?? 0); ms < end; ms += 250) {
@@ -464,7 +465,11 @@ export function* contrastSteps(source: Source, id: string, a: DrawAssets, choice
     const sample: TextSample = { id, dim: 0, lines: [] }
     const box = drawFrame(ctx.canvas, scene, ms, a, '컷', sample).find(b => b.id === id)
     if (!box || sample.dim === 1) continue
-    const current = sample.dim ? choices.map(c => lowContrast(c, sample.dim)) : checks
+    const fading = dims.some(e => {
+      const t = progress(scene, e, ms)
+      return t > 0 && t < 1
+    })
+    const current = sample.dim && !fading ? choices.map(c => lowContrast(c, sample.dim)) : checks
     const areas = choices.map(() => ({ bad: 0, pair: false }))
     let total = 0
     for (const line of sample.lines) {

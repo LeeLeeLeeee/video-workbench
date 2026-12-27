@@ -24,9 +24,10 @@ export function Colors({ scene, item, ms, assets, change, close, box }: {
       }))
     ]
   }, [item])
-  const [checked, setChecked] = useState<{ scene: Scene; low: boolean[] }>()
+  const key = useMemo(() => JSON.stringify([scene, item.id]), [scene, item.id])
+  const [checked, setChecked] = useState<{ key: string; assets: DrawAssets; low: boolean[] }>()
   useEffect(() => schedule(contrastSteps(scene, item.id, assets, options.map(o => o.value)),
-    found => setChecked({ scene, low: found.map(row => row.hidden) })), [scene, assets, item, options])
+    found => setChecked({ key, assets, low: found.map(row => row.hidden) })), [key, assets])
   const replace = (next: TextItem) => withItem(scene, item.id, () => next)
   useEffect(() => {
     const full = document.createElement('canvas')
@@ -46,10 +47,11 @@ export function Colors({ scene, item, ms, assets, change, close, box }: {
       }
     }
     return schedule(paint(), () => {}, 20)
-  }, [options, scene, assets, ms])
+  }, [key, assets, ms])
+  const low = checked?.key === key && checked.assets === assets ? checked.low : undefined
   const tiles = options.map(({ name, value, on }, i) =>
     <button key={name} className={on ? 'on' : ''} aria-pressed={on} onClick={() => change(replace(value))}>
-      <canvas width={264} height={112} /><span>{name}{checked?.scene !== scene ? ' · 검수 중' : checked.low[i] && <em> 묻힘</em>}</span>
+      <canvas width={264} height={112} /><span>{name}{!low ? ' · 검수 중' : low[i] && <em> 묻힘</em>}</span>
     </button>)
   const above = box.y + box.h / 2 >= 90
   const room = above ? box.y : 180 - box.y - box.h
