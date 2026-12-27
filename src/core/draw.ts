@@ -497,6 +497,37 @@ export function* contrastSteps(source: Source, id: string, a: DrawAssets, choice
   return worst
 }
 
+export function guideOffset(source: Source, ms: number, a: DrawAssets, id: string): Point {
+  const scene = playbackScene(source), view = viewAt(scene, ms)
+  const skip = new Set(scene.items.filter(i => 'line' in i || ('asset' in i && i.depth !== undefined)).map(i => i.id))
+  const boxes = layout(scene, ms, a, view, ctx2d()).filter(b => !skip.has(b.id))
+  const box = boxes.find(b => b.id === id)
+  if (!box || boxes.length === 1) return [0, 0]
+  const [dx, dy] = freeOffset(box, boxes.filter(b => b !== box))
+  return [Math.round(dx * S / view.k), Math.round(dy * S / view.k)]
+}
+
+// 안내에서 새로 놓을 때만 화면 안의 각 자리를 비교한다. 같은 면적이면 원래 높이와 위치를 우선한다.
+export function freeOffset(box: Box, others: Box[]): Point {
+  let best: Point = [0, 0], area = Infinity, distance = Infinity
+  for (let y = 0; y <= Math.max(0, 180 - box.h); y++) {
+    for (let x = 0; x <= Math.max(0, 320 - box.w); x++) {
+      let overlap = 0
+      for (const b of others) {
+        const w = Math.min(x + box.w, b.x + b.w) - Math.max(x, b.x)
+        const h = Math.min(y + box.h, b.y + b.h) - Math.max(y, b.y)
+        if (w > 0 && h > 0) overlap += w * h
+      }
+      const dx = x - box.x, dy = y - box.y, cost = dx * dx + 4 * dy * dy
+      if (overlap > area || (overlap === area && cost >= distance)) continue
+      best = [dx, dy]
+      area = overlap
+      distance = cost
+    }
+  }
+  return best
+}
+
 export function checkScene(source: Source, a: DrawAssets): Issue[] {
   return finish(checkSceneSteps(source, a))
 }

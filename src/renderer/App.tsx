@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChecks, useSoundChecks } from './checks'
-import { contrastAt, prepareAssets, type DrawAssets } from '../core/draw'
+import { contrastAt, guideOffset, prepareAssets, type DrawAssets } from '../core/draw'
 import { toScene } from '../core/motion'
 import { mixSound, sceneStart } from '../core/sound'
 import type { AgentTool, Edit, View } from '../preload/api'
@@ -273,13 +273,21 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     add('line', (id) => ({ ...scene, items: [...scene.items, { id, line, color: LINE_COLOR }],
       effects: [...scene.effects, { id: nextId(scene.effects.map((e) => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: Math.round(Math.min(ms, scene.ms - length)) }, ms: length }] }))
   }
-  const addAsset = (name: string, asset = assets.assets[name]): void => {
+  const addAsset = (name: string, loaded = assets, guided = false): void => {
+    const asset = loaded.assets[name]
     if (asset?.kind === 'background') {
       add('bg', id => placeBackground(scene, asset, id, assets.assets))
       return
     }
     const place = asset?.portrait ? placeFace(asset, '가운데') : { scale: 1, flip: false, foot: toScene(scene, ms, [160, 128]) }
-    add('asset', (id) => ({ ...scene, items: [...scene.items, { id, asset: name, animation: BASE_POSE, speed: 1, ...place }] }))
+    add('asset', id => {
+      const item = { id, asset: name, animation: BASE_POSE, speed: 1, ...place }
+      const next = { ...scene, items: [...scene.items, item] }
+      if (!guided) return next
+      const [dx, dy] = guideOffset(next, ms, loaded, id)
+      item.foot = [item.foot[0] + dx, item.foot[1] + dy]
+      return next
+    })
   }
 
   const importAsset = async (bundle: BundleInfo, guided = false) => {
@@ -289,9 +297,10 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     try {
       const existing = assets.assets[bundle.name]
       const name = existing ? bundle.name : await window.film.addAsset(bundle.id)
-      const asset = existing ?? (await onAssets()).assets[name]
+      const loaded = existing ? assets : await onAssets()
+      const asset = loaded.assets[name]
       if (asset.id !== bundle.id) return setNotice('같은 이름의 다른 에셋이 이미 있습니다.')
-      if (!guided || asset.kind !== 'background') return addAsset(name, asset)
+      if (!guided || asset.kind !== 'background') return addAsset(name, loaded, guided)
       change(placeBackground(withoutGuideBackground(), asset, 'starter', assets.assets))
       setTool('선택')
       setSelected('')
@@ -315,11 +324,11 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     if (!range || !text) return
     void act(window.film.addComment({ scene: scene.id, item: selected, from: range[0], to: range[1], text })).then((ok) => { if (ok) endComment() })
   }
-  const useTool = (next: Tool): void => {
+  const useTool = (next: Tool, target = selected): void => {
     setTool(next)
     setNotice('')
     if (next !== '코멘트') endComment()
-    else if (selected && !locked) beginComment(selected)
+    else if (target && !locked) beginComment(target)
   }
 
   // ---------- 새 버전이 오면 그 씬을 보고 있을 때 바로 비교한다 ----------
@@ -403,7 +412,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
         }} onImport={bundle => importAsset(bundle)} />}
         {guiding && <Guide scene={scene} selected={selected} pick={bundle => importAsset(bundle, true)}
           color={background => { change({ ...withoutGuideBackground(), background }); setSelected(''); setTool('선택') }}
-          text={() => { pause(); addText([160, 148]) }} comment={() => useTool('코멘트')} close={() => setGuide(false)} />}
+          text={() => { pause(); addText([160, 148]) }} comment={id => useTool('코멘트', id)} close={() => setGuide(false)} />}
         {range && <form className="ask" onSubmit={(e) => { e.preventDefault(); addComment() }}>
           <strong title={itemName(scene, selected)}>{itemName(scene, selected)}</strong><small>{seconds(range[0])} – {seconds(range[1])}초</small>
           <input autoFocus key={selected} aria-label="코멘트" placeholder="고칠 점" value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') endComment() }} />

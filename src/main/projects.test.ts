@@ -79,3 +79,34 @@ test('최근 영상은 설정에만 남고 옮긴 뒤 다시 찾거나 목록에
   expect(new History(settings).list()).toEqual([])
   expect(existsSync(join(next, 'video.json'))).toBe(true)
 })
+
+test('숨겨지거나 너무 긴 이름은 폴더를 만들기 전에 알린다', () => {
+  const parent = setup()
+  expect(() => createProject(samples, parent, ' .숨김', '')).toThrow('점')
+  expect(() => createProject(samples, parent, '가'.repeat(86), '')).toThrow('너무 깁니다')
+  expect(readdirSync(parent)).toEqual([])
+})
+
+test('다시 찾기로 다른 영상을 열어도 원래 항목이 남는다', async () => {
+  const settings = setup()
+  const parent = setup()
+  const root = createProject(samples, parent, '처음', '')
+  const other = createProject(samples, parent, '다른 영상', '')
+  const view = async (dir: string) => (await Session.open(dir, { program: '', script: '' }, () => {})).view()
+  const history = new History(settings)
+  history.opened(await view(root))
+  renameSync(root, join(parent, '이동'))
+  history.opened(await view(other), root)
+  history.opened(await view(other), root)
+  expect(new History(settings).list()).toMatchObject([{ root: other }, { root, missing: true }])
+})
+
+test('영상 정보가 없거나 깨지면 해당 파일과 원인을 알린다', async () => {
+  const parent = setup()
+  await expect(loadProject(parent)).rejects.toThrow('영상 정보 파일')
+  const root = createProject(samples, parent, '처음', '')
+  writeFileSync(join(root, 'video.json'), '{')
+  await expect(loadProject(root)).rejects.toThrow('video.json의 JSON 문법')
+  writeFileSync(join(root, 'video.json'), '{}')
+  await expect(loadProject(root)).rejects.toThrow('video.json의 title')
+})

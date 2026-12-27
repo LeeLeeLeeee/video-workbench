@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { bundleDirectory, listBundles } from '../core/assets'
 import { loadProject } from '../core/files'
-import { createProject, destination, examples, History, summary } from './projects'
+import { createProject, destination, examples, History, sameFolder, summary } from './projects'
 import { paint, renderVideo } from '../core/render'
 import type { Edit, FilmApi, View } from '../preload/api'
 import { quiet, quietOptions } from './quietWindow'
@@ -62,6 +62,7 @@ function canSwitch() {
 
 async function openProject(root: string, previous?: string): Promise<View> {
   canSwitch()
+  if (session && sameFolder(session.root, root)) return session.view()
   const next = await Session.open(root, film, tell)
   const view = next.view()
   writeFileSync(lastFile(), root)
@@ -83,10 +84,7 @@ const handlers: { [K in Exclude<keyof FilmApi, 'onView' | 'onExport'>]: FilmApi[
   },
   async start() {
     const last = lastRoot()
-    const recent = history.list()
-    if (last && !recent.some(r => r.root === last)) {
-      recent.unshift({ root: last, title: basename(last), ms: 0, count: 0, image: '', time: 0, missing: !existsSync(join(last, 'video.json')) })
-    }
+    const recent = history.list(last)
     parent = last && existsSync(dirname(last)) ? dirname(last) : defaultFolder
     return { folder: destination(parent), recent, home: homedir() }
   },

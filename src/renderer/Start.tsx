@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Folder, Movie, StartInfo, View } from '../preload/api'
+import { folderName, projectNameProblem } from '../shared/projectName'
 import './start.css'
 
-const folderName = (name: string) => name.trim().replace(/\s+/g, '-')
 const occupied = (folder: Folder, name: string) => folder.names.some(n => n.toLowerCase() === folderName(name).normalize().toLowerCase())
 
 function available(folder: Folder, name: string) {
@@ -46,8 +46,7 @@ export function Start({ show, back, problem }: { show(view: View, fresh: boolean
   const name = typed ?? (info ? available(info.folder, chosen.id ? chosen.title : '첫 예고편') : '')
   const path = info && info.folder.parent + '/' + folderName(name)
   const invalid = info?.folder.unavailable ? '이 폴더를 읽을 수 없습니다. 폴더를 바꿔 주세요.'
-    : !name.trim() || /[/\\\0]/.test(name) || ['.', '..'].includes(name.trim()) ? '영상 이름을 확인해 주세요.'
-    : info && occupied(info.folder, name) ? '같은 이름이 있습니다. 다른 이름을 적어 주세요.' : ''
+    : projectNameProblem(name) || (info && occupied(info.folder, name) ? '같은 이름이 있습니다. 다른 이름을 적어 주세요.' : '')
   const recent = info?.recent ?? []
   const last = Math.max(0, Math.ceil(recent.length / 4) - 1)
   const first = Math.min(page, last) * 4
@@ -91,7 +90,7 @@ export function Start({ show, back, problem }: { show(view: View, fresh: boolean
         {recent.slice(first, first + 4).map(row => <div key={row.root}>
           <button className="movie" title={row.root} disabled={busy || row.missing} onClick={() => open(row.root)}>
             {row.image ? <img alt="" src={row.image} /> : <span />}
-            <b>{row.title}</b><small>{row.missing ? '영상 폴더나 영상 정보를 찾을 수 없습니다.' : lengthOf(row) + (row.time ? ' · ' + date(row.time) : '')}</small>
+            <b>{row.title}</b><small>{row.missing ? '영상 폴더나 영상 정보를 찾을 수 없습니다.' : !row.count ? '영상 정보를 읽지 못했습니다.' : lengthOf(row) + (row.time ? ' · ' + date(row.time) : '')}</small>
           </button>
           {row.missing && <button className="find" disabled={busy} onClick={() => open(undefined, row.root)}>다시 찾기</button>}
           <button className="forget" title="목록에서만 빼기" aria-label={row.title + ' 목록에서 빼기'} disabled={busy} onClick={() => run(async () => {

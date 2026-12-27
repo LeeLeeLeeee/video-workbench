@@ -1,5 +1,6 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, isAbsolute, join } from 'node:path'
+import { folderName, projectNameProblem } from '../shared/projectName'
 import type { Recent, View } from '../preload/api'
 import type { Scene, Video } from '../shared/types'
 
@@ -16,9 +17,11 @@ export function destination(parent: string) {
 
 export function createProject(samples: string, parent: string, name: string, example: string) {
   const title = name.trim()
-  if (!isAbsolute(parent) || !title || /[/\\\0]/.test(title) || title === '.' || title === '..') throw new Error('영상 이름과 폴더를 확인해 주세요.')
+  const problem = projectNameProblem(title)
+  if (problem) throw new Error(problem)
+  if (!isAbsolute(parent)) throw new Error('저장할 폴더를 확인해 주세요.')
   if (example && !examples.includes(example)) throw new Error('예제를 찾을 수 없습니다.')
-  const root = join(parent, title.replace(/\s+/g, '-'))
+  const root = join(parent, folderName(title))
   try {
     mkdirSync(root)
   } catch (error) {
@@ -53,8 +56,25 @@ export function summary(scenes: Scene[]) {
   return { count: scenes.length, ms: scenes.reduce((sum, s) => sum + s.ms, 0) }
 }
 
+type Entry = Recent & { folderId?: string }
+
+function folderId(root: string) {
+  try {
+    const stat = statSync(root, { bigint: true })
+    return stat.ino ? [stat.dev, stat.ino, stat.birthtimeNs].join('/') : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function sameFolder(current: string, picked: string) {
+  if (current === picked) return true
+  const id = folderId(current)
+  return !!id && id === folderId(picked)
+}
+
 export class History {
-  private rows: Recent[] = []
+  private rows: Entry[] = []
   private readonly file: string
   constructor(settings: string) {
     this.file = join(settings, 'recent-projects.json')
@@ -67,20 +87,27 @@ export class History {
     }
   }
 
-  list() {
+  list(last?: string) {
+    if (last && !this.rows.some(r => r.root === last)) {
+      this.rows.unshift({ root: last, title: basename(last), ms: 0, count: 0, image: '', time: 0 })
+    }
     return this.rows.map(row => ({ ...row, missing: !existsSync(join(row.root, 'video.json')) }))
   }
 
-  private save(rows: Recent[]) {
+  private save(rows: Entry[]) {
     writeFileSync(this.file + '.tmp', JSON.stringify(rows))
     renameSync(this.file + '.tmp', this.file)
     this.rows = rows
   }
 
   opened({ root, video, scenes }: View, previous?: string) {
-    const image = this.rows.find(row => row.root === root)?.image ?? ''
-    const row = { root, title: video.title, ...summary(scenes), time: Date.now(), image }
-    this.save([row, ...this.rows.filter(r => r.root !== root && r.root !== previous)])
+    const existing = this.rows.find(row => row.root === root)
+    const id = folderId(root)
+    const moved = !existing && previous && id && !existsSync(previous)
+      ? this.rows.find(row => row.root === previous && row.folderId === id) : undefined
+    const image = existing?.image ?? moved?.image ?? ''
+    const row = { root, folderId: id, title: video.title, ...summary(scenes), time: Date.now(), image }
+    this.save([row, ...this.rows.filter(r => r.root !== root && r !== moved)])
   }
 
   cover({ root, video, scenes }: View, image: string) {

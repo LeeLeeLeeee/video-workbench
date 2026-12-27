@@ -1,3 +1,4 @@
+import type { ZodType } from 'zod'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { link, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -62,22 +63,29 @@ export async function saveJson(path: string, data: unknown, expectedHash: string
 
 export async function loadProject(root: string): Promise<Project & { hashes: Record<string, string> }> {
   const hashes: Record<string, string> = {}
-  async function read(file: string) {
-    const result = await readJson(join(root, file))
+  async function read<T>(file: string, schema: ZodType<T>): Promise<T> {
+    const result = await readJson(join(root, file)).catch(error => {
+      if (error instanceof SyntaxError) throw new Error(file + '의 JSON 문법이 잘못됐습니다.')
+      if (error.code !== 'ENOENT') throw error
+      if (file === 'sounds/sounds.json') return null
+      if (file === 'video.json') throw new Error('이 폴더에는 영상 정보 파일(video.json)이 없습니다.')
+      throw new Error(file + ' 파일이 없습니다.')
+    })
+    if (!result) return schema.parse({})
     hashes[file] = result.hash
-    return result.data
+    const parsed = schema.safeParse(result.data)
+    if (parsed.success) return parsed.data
+    const field = parsed.error.issues[0].path.join('.')
+    throw new Error(file + (field ? '의 ' + field + ' 값이 없거나 잘못됐습니다.' : '의 파일 형식이 잘못됐습니다.'))
   }
-  const video = videoSchema.parse(await read('video.json'))
+  const video = await read('video.json', videoSchema)
   const scenes = await Promise.all(video.scenes.map(async ({ file, id }) => {
-    const scene = sceneSchema.parse(await read('scenes/' + file))
+    const scene = await read('scenes/' + file, sceneSchema)
     if (scene.id !== id) throw new Error(file + '의 씬 ID가 다릅니다.')
     return scene
   }))
-  const comments = commentsSchema.parse(await read('comments.json'))
-  const sounds = soundsSchema.parse(await read('sounds/sounds.json').catch(err => {
-    if (err.code === 'ENOENT') return {}
-    throw err
-  }))
+  const comments = await read('comments.json', commentsSchema)
+  const sounds = await read('sounds/sounds.json', soundsSchema)
   const samples: Record<string, Float32Array> = Object.create(null)
   await Promise.all(Object.entries(sounds).map(async ([name, info]) => {
     const bytes = await readFile(join(root, 'sounds', info.file)).catch(err => {

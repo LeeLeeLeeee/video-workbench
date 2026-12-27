@@ -6,14 +6,15 @@ const colors = ['#0b1020', '#2a3350', '#87b5d9', '#efe4c8', '#ffffff']
 
 export function Guide({ scene, selected, pick, color, text, comment, close }: {
   scene: Scene; selected: string; pick(bundle: BundleInfo): Promise<void>; color(hex: string): void
-  text(): void; comment(): void; close(): void
+  text(): void; comment(id: string): void; close(): void
 }) {
   const [bundles, setBundles] = useState<BundleInfo[]>([])
   useEffect(() => { window.film.bundles().then(setBundles, () => setBundles([])) }, [])
   const backgrounds = bundles.filter(b => b.kind === 'background').slice(0, 3)
   const objects = bundles.filter(b => b.kind !== 'background').slice(0, 4)
   const bg = scene.items.find(isLayer)
-  const placed = scene.items.some(i => 'asset' in i && !isLayer(i))
+  const objectsOnStage = scene.items.filter(i => 'asset' in i && !isLayer(i))
+  const placed = objectsOnStage.find(i => i.id === selected) ?? objectsOnStage.at(-1)
   const button = (bundle: BundleInfo) => {
     const active = bundle.kind === 'background' ? bg?.asset === bundle.name
       : scene.items.some(i => i.id === selected && 'asset' in i && i.asset === bundle.name)
@@ -32,8 +33,8 @@ export function Guide({ scene, selected, pick, color, text, comment, close }: {
     {objects.length ? <div className="objects">{objects.map(button)}</div> : <p>aixel에서 내보낸 인물과 물건이 여기에 나옵니다.</p>}
     <h2><b>3</b>움직임과 자막</h2>
     <button onClick={text}>자막 쓰기</button>
-    <button onClick={comment}>AI에게 움직임 맡기기</button>
-    <small>그림은 aixel에서 내보낸 에셋입니다.</small>
+    <button disabled={!placed} onClick={() => placed && comment(placed.id)}>AI에게 움직임 맡기기</button>
+    <small>{placed ? '그림은 aixel에서 내보낸 에셋입니다.' : '먼저 인물이나 물건을 놓으세요.'}</small>
     <button onClick={close}>안내 닫기</button>
   </aside>
 }
