@@ -86,7 +86,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   const [progress, setProgress] = useState<number | null>(null)
   /** 소리 줄을 열었는지, 거기서 고른 소리. */
   const [sounding, setSounding] = useState(false)
-  const [clip, setClip] = useState('')
+  const [clips, setClips] = useState<string[]>([])
 
   // ---------- 재생 ----------
   // AI가 일하는 동안에도 view가 계속 새로 오므로, 소리가 바뀌었을 때만 새로 섞는다.
@@ -100,7 +100,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     // 코멘트를 쓰는 동안에는 구간이 이 씬의 것이라 씬 끝에서 멈춘다.
     starts, end: sceneStart(view.scenes, range ? index + 1 : view.scenes.length) / 48, index, sound: heardNow,
     play: (from) => listen(mix(view.scenes), from),
-    onScene(i) { setSceneId(view.scenes[i]!.id); setSelected(''); setClip('') }
+    onScene(i) { setSceneId(view.scenes[i]!.id); setSelected(''); setClips([]) }
   })
   const review = view.reviews[scene.id]
   const locked = view.run?.scene === scene.id || Boolean(review)
@@ -159,7 +159,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     const next = view.scenes[i]
     setSceneId(next.id)
     setSelected('')
-    setClip('')
+    setClips([])
     setRange(null)
     seek(at)
     setComparing(Boolean(view.reviews[next.id]))
@@ -352,6 +352,12 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     })).finally(() => setProgress(null))
   }
 
+  const deleteSounds = (ids: string[]): void => {
+    if (locked || ids.includes(BACKGROUND)) return
+    setClips([])
+    change({ ...scene, sounds: scene.sounds?.filter((s) => !ids.includes(s.id)) })
+  }
+
   // ---------- 글쇠 ----------
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined)
   keys.current = (e) => {
@@ -359,12 +365,8 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
     if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); toggle() }
     else if (e.key === 'z' && e.metaKey) void undo()
-    else if (e.key === 'Escape') { setSelected(''); setClip(''); useTool('선택') }
-    else if ((e.key === 'Backspace' || e.key === 'Delete') && sounding && clip) {
-      if (locked || clip === BACKGROUND) return
-      setClip('')
-      change({ ...scene, sounds: scene.sounds?.filter((s) => s.id !== clip) })
-    }
+    else if (e.key === 'Escape') { setSelected(''); setClips([]); useTool('선택') }
+    else if ((e.key === 'Backspace' || e.key === 'Delete') && sounding && clips.length) deleteSounds(clips)
     else if (locked || !selected || range) return
     else if (step) { e.preventDefault(); change(moveItem(scene, selected, step[0], step[1], assets.assets, ms)) }
     else if (e.key === 'Backspace' || e.key === 'Delete') { setSelected(''); change(removeItem(scene, selected)) }
@@ -442,11 +444,11 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
         <Bar words={captionItem} portraits={portraits.map(i => i.id)} onWords={setSelected} scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} tall={sounding} onSeek={seek} onToggle={toggle} onRange={setRange}
           onDraft={setDraft} onSave={change} onMenu={setMenu}
           onLength={(length) => { change(setLength(scene, length)); seek(Math.min(ms, length)) }} />
-        <button className={sounding ? 'sounding on' : 'sounding'} aria-pressed={sounding} onClick={() => { setSounding(!sounding); setClip('') }}>소리</button>
+        <button className={sounding ? 'sounding on' : 'sounding'} aria-pressed={sounding} onClick={() => { setSounding(!sounding); setClips([]) }}>소리</button>
       </main>}
-    {sounding && !(comparing && review) ? <Sounds video={view.video} scenes={scenes} index={index} library={view.sounds} samples={samples} ms={ms} locked={locked} picked={clip} onPicked={setClip}
+    {sounding && !(comparing && review) ? <Sounds video={view.video} scenes={scenes} index={index} library={view.sounds} samples={samples} ms={ms} locked={locked} picked={clips} onPicked={setClips} onDelete={deleteSounds}
       onDraft={setDraft} onSave={change} onEdit={(edit) => void save(edit)} onMenu={setMenu} onAct={act}
-      onScene={(i, id) => { pick(i); setComparing(false); setClip(id) }} />
+      onScene={(i, id) => { pick(i); setComparing(false); setClips(id ? [id] : []) }} />
     : <Strip cover={!draft ? view.root : undefined} cards={cards} current={index} assets={assets} onPick={pick} onMenu={sceneMenu} onMove={(from, to) => void save({ video: moveScene(view.video, from, to) })}
       onRename={(i, title) => void save({ scenes: { [view.scenes[i].id]: { ...view.scenes[i], title } } })}
       onIssue={(i) => { const [found] = issues[i]; pick(i, found.ms); setComparing(false); if (found.kind === '소리') setSounding(true) }} />}

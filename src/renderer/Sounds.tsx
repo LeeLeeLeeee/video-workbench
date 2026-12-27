@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { mixSound, sceneStart, silenceMs } from '../core/sound'
 import type { Edit, PickedSound } from '../preload/api'
 import { resolveScene } from '../shared/time'
@@ -18,6 +18,7 @@ const QUIET = -40
 const LOUD = 12
 const FADES: [number, number][] = [[0, 0], [300, 300], [800, 1500], [1500, 3000]]
 
+const multiple = (e: PointerEvent) => e.shiftKey || e.metaKey || e.ctrlKey
 const today = (): string => new Date().toLocaleDateString('sv')
 const volumes = (now: number, set: (db: number) => void): MenuItem[] =>
   [...new Set([...VOLUMES, now])].sort((a, b) => b - a).map((db) => ({ label: decibels(db), on: db === now, act: () => set(db) }))
@@ -68,10 +69,10 @@ function shownIn(scenes: Scene[], index: number, library: SoundLibrary, samples:
 }
 
 /** 스토리보드 자리에 나오는 소리 줄. 재생 바와 같은 너비로 시각을 맞춘다. */
-export function Sounds({ video, scenes, index, library, samples, ms, locked, picked, onPicked, onDraft, onSave, onEdit, onScene, onMenu, onAct }: {
+export function Sounds({ video, scenes, index, library, samples, ms, locked, picked, onPicked, onDelete, onDraft, onSave, onEdit, onScene, onMenu, onAct }: {
   video: Video; scenes: Scene[]; index: number; library: SoundLibrary; samples: SoundSamples; ms: number; locked: boolean
   /** 고른 소리의 id. 배경음이면 BACKGROUND. */
-  picked: string; onPicked(id: string): void
+  picked: string[]; onPicked(ids: string[]): void; onDelete(ids: string[]): void
   onDraft(scene: Scene): void; onSave(scene: Scene): void; onEdit(edit: Edit): void; onScene(index: number, clip: string): void
   onMenu(menu: MenuAt): void; onAct(work: Promise<unknown>): Promise<boolean>
 }) {
@@ -83,7 +84,9 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
   const shown = shownIn(scenes, index, library, samples)
   const lanes = Math.max(1, ...shown.map((s) => s.lane + 1))
   const height = Math.min(30, Math.max(8, (LANES - GAP * (lanes - 1)) / lanes))
-  const chosen = shown.find((s) => s.scene === index && s.clip.id === picked)
+  const group = shown.filter((s) => s.scene === index && picked.includes(s.clip.id))
+  const chosen = group.find((s) => s.clip.id === picked.at(-1)) ?? group[0]
+  const [delta, setDelta] = useState<number | null>(null)
   const total = sceneStart(scenes, scenes.length) / 48
   const start = sceneStart(scenes, index) / 48
   const background = video.backgroundSound
@@ -101,19 +104,28 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
   const drag = (s: Shown) => {
     let next = scene
     return dragBy((dx) => {
-      onPicked(s.clip.id)
+      onPicked([s.clip.id])
       const by = Math.round(dx / TRACK * scene.ms / 10) * 10
       next = 'ms' in s.clip.at ? setClip(s.clip.id, (c) => ({ ...c, at: place(s.from + by) }))
         : moveStarts(scene, { effects: [], sounds: [s.clip.id] }, Math.min(scene.ms - FRAME - s.from, Math.max(-s.from, by)))
       onDraft(next)
-    }, (moved) => { if (moved) onSave(next); else onPicked(s.clip.id) })
+    }, (moved) => { if (moved) onSave(next); else onPicked([s.clip.id]) })
   }
-  const dragVolume = (clip: SoundClip) => {
+  const dragVolume = (e: PointerEvent) => {
+    if (multiple(e)) return
+    const levels = group.map((s) => s.clip.volume)
+    const low = Math.min(0, QUIET - Math.min(...levels))
+    const high = Math.max(0, LOUD - Math.max(...levels))
     let next = scene
     return dragBy((_dx, dy) => {
-      next = setClip(clip.id, (c) => ({ ...c, volume: Math.min(LOUD, Math.max(QUIET, Math.round((clip.volume - dy * 0.25) * 2) / 2)) }))
+      const by = Math.min(high, Math.max(low, Math.round(-dy / 2) / 2))
+      setDelta(by)
+      next = by === 0 ? scene : { ...scene, sounds: scene.sounds?.map((c) => picked.includes(c.id) ? { ...c, volume: c.volume + by } : c) }
       onDraft(next)
-    }, (moved) => { if (moved) onSave(next) })
+    }, (moved) => {
+      setDelta(null)
+      if (moved) onSave(next)
+    })(e)
   }
 
   /** 프로젝트에 있는 소리나 새 파일을 고른다. */
@@ -128,7 +140,7 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
   const addClip = (name: string, sounds?: SoundLibrary): void => {
     const id = nextId((scene.sounds ?? []).map((s) => s.id), 's')
     onEdit({ ...(sounds && { sounds }), scenes: { [scene.id]: { ...scene, sounds: [...scene.sounds ?? [], { id, sound: name, at: place(ms), volume: 0 }] } } })
-    onPicked(id)
+    onPicked([id])
   }
   const setBackground = (change: Partial<NonNullable<Video['backgroundSound']>>, sounds?: SoundLibrary): void =>
     onEdit({ ...(sounds && { sounds }), video: { ...video, backgroundSound: { sound: '', volume: -20, fade: [800, 1500], ...background, ...change } } })
@@ -155,7 +167,7 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
 
   return <section className="sounds" aria-label="소리">
     <h2>소리</h2><h2 className="low">배경음</h2>
-    <div className="lanes" onPointerDown={() => onPicked('')}>
+    <div className="lanes" onPointerDown={() => onPicked([])}>
       {Array.from({ length: lanes }, (_, n) => <i key={n} className="lane" style={{ top: n * (height + GAP), height }} />)}
       {shown.map((s) => {
         const own = s.scene === index
@@ -164,44 +176,58 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
         const cut = start + s.to - total
         const name = s.clip.sound
         const info = library[name]
-        const on = own && s.clip.id === picked
+        const on = own && picked.includes(s.clip.id)
         const linked = !('ms' in s.clip.at)
         return <div key={`${s.scene}-${s.clip.id}`} role="button" tabIndex={0} aria-label={`소리 ${name}`} className={`sound${own ? '' : ' past'}${on ? ' on' : ''}${linked && own ? ' linked' : ''}`}
-          title={own ? `${label(name)} · ${seconds(s.from)}초` : `씬 ${s.scene + 1}에서 시작한 ${name}. 누르면 그 씬으로 갑니다`}
+          title={own ? `${label(name)} · ${seconds(s.from)}초 · Shift 또는 ⌘를 누르고 여러 소리 선택` : `씬 ${s.scene + 1}에서 시작한 ${name}. 누르면 그 씬으로 갑니다`}
           style={{ left, width: Math.max(6, right - left), top: s.lane * (height + GAP), height }}
-          onPointerDown={own && !locked ? drag(s) : (e) => { e.stopPropagation(); if (own) onPicked(s.clip.id); else onScene(s.scene, s.clip.id) }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { if (own) onPicked(s.clip.id); else onScene(s.scene, s.clip.id) } }}
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            if (e.button !== 0) return
+            if (!own) return onScene(s.scene, s.clip.id)
+            if (locked) return onPicked([s.clip.id])
+            if (!multiple(e)) return drag(s)(e)
+            e.preventDefault()
+            const ids = group.map((item) => item.clip.id)
+            onPicked(on ? ids.filter((id) => id !== s.clip.id) : [...ids, s.clip.id])
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { if (own) onPicked([s.clip.id]); else onScene(s.scene, s.clip.id) } }}
           onContextMenu={(e) => {
             e.preventDefault()
             if (!own || locked) return
-            onPicked(s.clip.id)
+            if (on && group.length > 1) return onMenu({ x: e.clientX, y: e.clientY, items: [
+              { label: `${group.length}개 삭제`, act: () => onDelete(picked) }
+            ] })
+            onPicked([s.clip.id])
             onMenu({ x: e.clientX, y: e.clientY, items: [
               { label: '연결 풀기', off: !linked, act: () => onSave(unlink(scene, s.clip.id)) }, infoItem(name),
-              { label: '삭제', act: () => { onPicked(''); onSave({ ...scene, sounds: scene.sounds?.filter((c) => c.id !== s.clip.id) }) } }
+              { label: '삭제', act: () => onDelete([s.clip.id]) }
             ] })
           }}>
           {samples[name] && <Wave samples={samples[name]} from={(info?.skip ?? 0) * 48 + Math.max(0, -s.from) * 48} count={(Math.min(scene.ms, s.to) - Math.max(0, s.from)) * 48}
             width={Math.max(4, Math.round(right - left))} height={height} gain={10 ** (s.clip.volume / 20)} on={on} />}
           <span>{own ? label(name) : `← 씬 ${s.scene + 1} · ${label(name)}`}</span>
           {over > FRAME && (cut > FRAME && index === scenes.length - 1 ? <span className="over cut">{(cut / 1000).toFixed(1)}초 잘림</span> : index < scenes.length - 1 && <span className="over">다음 씬으로 {(over / 1000).toFixed(1)}초 →</span>)}
-          {on && !locked && <b className="level" style={{ top: `${(LOUD - s.clip.volume) / (LOUD - QUIET) * 100}%` }} aria-label="소리 크기" title="위아래로 끌어 크기 바꾸기" onPointerDown={dragVolume(s.clip)} />}
+          {on && !locked && <b className="level" style={{ top: `${(LOUD - s.clip.volume) / (LOUD - QUIET) * 100}%` }} aria-label="소리 크기" title="위아래로 끌어 크기 바꾸기" onPointerDown={dragVolume} />}
         </div>
       })}
     </div>
-    <button className={background ? `background${picked === BACKGROUND ? ' on' : ''}` : 'background empty'} aria-label="배경음"
-      onClick={(e) => { if (background) onPicked(BACKGROUND); else choose(e, (sound, added) => { setBackground({ sound }, added); onPicked(BACKGROUND) }) }}>
-      {background && samples[background.sound] && <Wave samples={samples[background.sound].map(channel => channel.subarray((library[background.sound]?.skip ?? 0) * 48))} from={start * 48} count={scene.ms * 48} width={TRACK} height={28} gain={BACKGROUND_ZOOM * 10 ** (background.volume / 20)} on={picked === BACKGROUND} loop />}
+    <button className={background ? `background${picked.includes(BACKGROUND) ? ' on' : ''}` : 'background empty'} aria-label="배경음"
+      onClick={(e) => { if (background) onPicked([BACKGROUND]); else choose(e, (sound, added) => { setBackground({ sound }, added); onPicked([BACKGROUND]) }) }}>
+      {background && samples[background.sound] && <Wave samples={samples[background.sound].map(channel => channel.subarray((library[background.sound]?.skip ?? 0) * 48))} from={start * 48} count={scene.ms * 48} width={TRACK} height={28} gain={BACKGROUND_ZOOM * 10 ** (background.volume / 20)} on={picked.includes(BACKGROUND)} loop />}
       <span>{background ? label(background.sound) : '+ 배경음 넣기'}</span>
     </button>
     {chosen && !locked && <div className="tune" style={{ left: Math.min(TRACK - 130, Math.max(130, px((Math.max(0, chosen.from) + Math.min(scene.ms, chosen.to)) / 2))), top: chosen.lane * (height + GAP) - 36 }}>
-      <button title="소리 크기" onClick={under(volumes(chosen.clip.volume, (volume) => onSave(setClip(chosen.clip.id, (c) => ({ ...c, volume })))))}>{decibels(chosen.clip.volume)} ▾</button>
-      <button title="파일 앞의 무음을 건너뛰는 길이. 이 소리를 쓰는 모든 곳에 적용됩니다" disabled={!library[chosen.clip.sound]} onClick={under(skips(chosen.clip.sound))}>앞 무음 {library[chosen.clip.sound]?.skip ?? 0}ms ▾</button>
-      <button onClick={() => hear(chosen.clip)}>듣기</button>
+      {group.length > 1 ? <span>{group.length}개 {delta ? `모두 ${Math.abs(delta)} dB ${delta < 0 ? '낮춤' : '높임'}` : '선택 · 흰 선을 끌어 함께 조절'}</span> : <>
+        <button title="소리 크기" onClick={under(volumes(chosen.clip.volume, (volume) => onSave(setClip(chosen.clip.id, (c) => ({ ...c, volume })))))}>{decibels(chosen.clip.volume)} ▾</button>
+        <button title="파일 앞의 무음을 건너뛰는 길이. 이 소리를 쓰는 모든 곳에 적용됩니다" disabled={!library[chosen.clip.sound]} onClick={under(skips(chosen.clip.sound))}>앞 무음 {library[chosen.clip.sound]?.skip ?? 0}ms ▾</button>
+        <button onClick={() => hear(chosen.clip)}>듣기</button>
+      </>}
     </div>}
-    {background && picked === BACKGROUND && <div className="tune" style={{ left: TRACK / 2, top: 30 }}>
+    {background && picked.includes(BACKGROUND) && <div className="tune" style={{ left: TRACK / 2, top: 30 }}>
       <button title="배경음 바꾸기" onClick={(e) => choose(e, (sound, added) => setBackground({ sound }, added), [infoItem(background.sound), { label: '배경음 빼기', act: () => {
         const { backgroundSound: _background, ...rest } = video
-        onPicked('')
+        onPicked([])
         onEdit({ video: rest })
       } }])}>{background.sound} ▾</button>
       <button title="소리 크기" onClick={under(volumes(background.volume, (volume) => setBackground({ volume })))}>{decibels(background.volume)} ▾</button>

@@ -189,6 +189,7 @@ aside small { color: var(--dim); text-align: center; }
 .background.empty { background: none; border: 1px dashed var(--edge); }
 .background.empty span { color: var(--dim); }
 .tune { position: absolute; z-index: 2; transform: translateX(-50%); display: flex; height: 32px; border: 1px solid var(--act); border-radius: 6px; background: #1b1b1e; }
+.tune span { padding: 0 13px; font-size: 13px; line-height: 30px; white-space: nowrap; }
 .tune button { height: 30px; padding: 0 13px; background: none; border: 0; border-radius: 0; font-size: 13px; }
 .tune button + button { border-left: 1px solid var(--edge); }
 .sounds .new { position: absolute; left: 866px; top: 0; width: 122px; padding: 0; }
