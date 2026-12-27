@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { resolveScene } from '../shared/time'
 import { retimeMove, type Move } from './movement'
-import { captions, moveCaption, type Side } from './captionTime'
+import { captionGap, captionLine, captions, moveCaption, type Side } from './captionTime'
 import type { Marker, Scene, TextItem } from '../shared/types'
 import { hiddenCount, itemName, keyframes, nextId, seconds, tickStep } from './model'
 import { linkedTo, moveMarker, moveStarts, removeMarker, unlink, unlinkMarker } from './timing'
@@ -48,6 +48,9 @@ export function Bar({ move, words, portraits, onWords, scene, ms, playing, range
   const rows = words ? captions(scene) : []
   const current = rows.find(i => i.id === words?.id)
   const captionBar = (item: TextItem, row: typeof rows[number]) => {
+    const visible = rows.filter(i => i.from < scene.ms && i.to > 0)
+    const line = captionLine(scene, visible, row, row[side ?? 'from'])
+    const gap = side ? captionGap(line, row, side) : 0
     const grip = (key: Side) => {
       const start = row[key]
       if (start < 0 || start > scene.ms) return null
@@ -64,11 +67,13 @@ export function Bar({ move, words, portraits, onWords, scene, ms, playing, range
       return <>
         <b className={marker ? 'grip caption linked' : 'grip caption'} aria-label={label} style={{ left: at(start) }} onPointerDown={grab} />
         {side === key && <p className="moving" role="status" style={{ left: `clamp(140px, ${at(start)}, calc(100% - 140px))` }}>
-          {label} {seconds(start)}초<small>{marker ? marker.name + ' 마커에 붙음' : seconds(row.to - row.from) + '초 동안'}</small></p>}
+          {label} {seconds(start)}초<small>{marker ? marker.name + ' 마커에 붙음' : seconds(row.to - row.from) + '초 동안'}</small>
+          {gap !== 0 && <strong>{gap > 0 ? '빈 시간' : '겹침'} {Math.abs(gap)}ms</strong>}</p>}
       </>
     }
     return <>
-      {rows.filter(i => i.from < scene.ms && i.to > 0 && (i.id === item.id || i.to <= row.from || i.from >= row.to)).map(i =>
+      {visible.filter(i => i.id === item.id || i.to <= row.from || i.from >= row.to)
+        .filter(i => line.includes(i) || !line.some(j => i.from < j.to && j.from < i.to)).map(i =>
         <button key={i.id} className={i.id === item.id ? 'caption-bar on' : 'caption-bar'} title={i.text}
           style={{ left: at(i.from), right: `calc(100% - ${at(i.to)})` }}
           onPointerDown={e => { onWords(i.id); setPicked(''); dragX(track, f => onSeek(time(f)))(e) }}>{i.text}</button>)}

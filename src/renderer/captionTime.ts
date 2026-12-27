@@ -1,3 +1,4 @@
+import { shift } from '../core/motion'
 import { resolveScene } from '../shared/time'
 import type { Scene, TextItem } from '../shared/types'
 import { isText, itemKeys, nextId } from './model'
@@ -7,7 +8,31 @@ export type Side = 'from' | 'to'
 
 export function captions(scene: Scene) {
   return resolveScene(scene).items.flatMap(i => 'text' in i
-    ? [{ id: i.id, text: i.text, from: i.from ?? 0, to: i.to ?? scene.ms }] : [])
+    ? [{ id: i.id, text: i.text, center: i.center, from: i.from ?? 0, to: i.to ?? scene.ms }] : [])
+}
+
+type Row = ReturnType<typeof captions>[number]
+
+/** 나눈 글자는 이동도 물려받는다. 경계 시각에 화면에 놓일 자리로 비교한다. */
+export function captionLine(scene: Scene, rows: Row[], row: Row, ms: number) {
+  const now = resolveScene(scene)
+  const [dx, dy] = shift(now, row.id, ms)
+  const x = row.center[0] + dx, y = row.center[1] + dy
+  return rows.filter(i => {
+    const [tx, ty] = shift(now, i.id, ms)
+    return i.center[0] + tx === x && i.center[1] + ty === y
+  })
+}
+
+/** 같은 자리에서 끄는 쪽이 비면 양수, 다른 자막과 겹치면 음수다. */
+export function captionGap(line: Row[], row: Row, side: Side) {
+  let gap = Infinity
+  for (const i of line) {
+    if (i.id === row.id || (side === 'from' ? i.to > row.to : i.from < row.from)) continue
+    const distance = Math.max(row.from, i.from) - Math.min(row.to, i.to)
+    gap = Math.min(gap, distance)
+  }
+  return Number.isFinite(gap) ? gap : 0
 }
 
 export function splitCaption(scene: Scene, text: TextItem, time: number) {
@@ -41,14 +66,35 @@ function canMove(scene: Scene, marker: string, portraits: string[]) {
     scene.items.every(i => !items.includes(i.id) || isText(i) || portraits.includes(i.id))
 }
 
+function boundaryRows(scene: Scene, rows: Row[], selected: Row, start: number, portraits: string[]) {
+  if (start <= 0 || start > scene.ms) return []
+  const original = new Map(scene.items.map(i => [i.id, i]))
+  const at = rows.filter(i => (i.from === start && original.get(i.id)!.from !== undefined) ||
+    (i.to === start && original.get(i.id)!.to !== undefined))
+  // 합친 대화는 두 화자의 자리가 달라도 먼저 짝짓는다. 다른 글자를 끌 때도 이 짝을 빼 둔다.
+  const speakers = at.filter(i => {
+    const key = i.to === start ? 'to' : 'from'
+    const ref = original.get(i.id)![key]
+    if (typeof ref !== 'object') return false
+    return scene.effects.some(e => e.effect === '동작' && portraits.includes(e.item) &&
+      (key === 'to' ? e.until?.marker === ref.marker : 'marker' in e.at && e.at.marker === ref.marker))
+  })
+  if (!speakers.some(i => i.to === start) || !speakers.some(i => i.from === start)) {
+    return captionLine(scene, at, selected, start)
+  }
+  if (speakers.includes(selected)) return speakers
+  return captionLine(scene, at.filter(i => !speakers.includes(i)), selected, start)
+}
+
 export function moveCaption(scene: Scene, id: string, side: Side, wanted: number, snap: number, portraits: string[]): Scene {
   const rows = captions(scene)
   const selected = rows.find(i => i.id === id)!
   const other = side === 'from' ? 'to' : 'from'
   const start = selected[side]
-  const original = new Map(scene.items.map(i => [i.id, i]))
-  const joined = original.get(id)![side] === undefined || start <= 0 || start > scene.ms ? [] :
-    rows.filter(i => i.id !== id && i[other] === start && original.get(i.id)![other] !== undefined)
+  const candidates = boundaryRows(scene, rows, selected, start, portraits)
+  const opposite = candidates.filter(i => i[other] === start)
+  // 양쪽 모두 하나로 정해져야 어느 손잡이를 잡아도 같은 짝이 된다.
+  const joined = candidates.length === 2 && candidates.includes(selected) && opposite.length === 1 ? opposite : []
   const low = Math.max(0, ...(side === 'to' ? [selected] : joined).map(i => i.from + FRAME))
   const high = Math.min(scene.ms, ...(side === 'from' ? [selected] : joined).map(i => i.to - FRAME))
   if (low > high) return scene

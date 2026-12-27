@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { resolveScene } from '../shared/time'
 import type { AssetItem, Scene, TextItem } from '../shared/types'
-import { captions, moveCaption, splitCaption } from './captionTime'
+import { captionGap, captionLine, captions, moveCaption, splitCaption } from './captionTime'
 import { mergeScenes, setLength } from './model'
 import { express, splitFace } from './portrait'
 import { moveMarker } from './timing'
@@ -123,10 +123,15 @@ test('듣는 사람의 표정과 겹쳐도 말하는 사람의 대사만 함께 
 test('대화 씬을 합친 뒤에는 양쪽 손잡이가 서로 다른 두 표정 마커를 함께 옮긴다', () => {
   const one = (face: AssetItem): Scene => ({
     ...scene, ms: 2000, markers: [pair.markers![0], { id: 'end', name: '끝', ms: 2000 }],
-    items: [face, { ...line, id: face.id + '-line', from: start }],
+    items: [face, { ...line, id: face.id + '-line', from: start, center: [face === fox ? 80 : 240, 80] }],
     effects: [{ id: 'pose', effect: '동작', item: face.id, at: start, until: line.to, animation: '웃음' }]
   })
   const joined = mergeScenes(one(fox), one(cat))
+  const label = { ...text, id: 'label', to: 2000 }
+  joined.items.push({ ...label, center: [240, 80] })
+  const edited = moveCaption(joined, label.id, 'to', 1600, 0, [fox.id, cat.id])
+  expect(edited.markers).toEqual(joined.markers)
+  expect(edited.items.at(-1)?.to).toBe(1600)
   for (const [id, side] of [['fox-line', 'to'], ['cat-line', 'from']] as const) {
     const moved = moveCaption(joined, id, side, 1600, 0, [fox.id, cat.id])
     expect(moved.items).toEqual(joined.items)
@@ -139,4 +144,54 @@ test('끝을 쓰지 않은 제목을 당겨도 줄인 씬 뒤의 글자는 그�
   const short = setLength({ ...scene, items: [text, hidden] }, 2000)
   expect(moveCaption(short, text.id, 'to', 1500, 0, []).items[1]).toEqual(hidden)
   expect(moveCaption(short, hidden.id, 'from', 1500, 0, []).items[0]).toEqual(text)
+})
+
+const lower: TextItem = { ...text, id: 'brake', center: [160, 131] }
+const lanes = splitCaption({ ...cut.scene, items: [...cut.scene.items, lower] }, lower, 1000)!
+
+test('두 줄이 동시에 바뀌어도 어느 손잡이로 끌든 그 줄만 옮긴다', () => {
+  const [a, b, c, d] = lanes.scene.items
+  for (const items of [[a, b, c, d], [d, b, c, a]]) {
+    const source = { ...scene, items }
+    for (const [left, right] of [[a, b], [c, d]]) {
+      const next = moveCaption(source, left.id, 'to', 680, 0, [])
+      expect(next).toEqual(moveCaption(source, right.id, 'from', 680, 0, []))
+      expect(next.items).toEqual(items.map(i => i === left ? { ...i, to: 680 } : i === right ? { ...i, from: 680 } : i))
+    }
+  }
+})
+
+test('같은 자리에 앞이나 뒤가 둘이면 고른 끝만 옮긴다', () => {
+  const [a, b] = cut.scene.items
+  for (const extra of [a, b]) {
+    const source = { ...cut.scene, items: [a, b, { ...extra, id: 'also' }] }
+    expect(moveCaption(source, a.id, 'to', 800, 0, []).items).toEqual([{ ...a, to: 800 }, b, source.items[2]])
+    expect(moveCaption(source, b.id, 'from', 900, 0, []).items).toEqual([a, { ...b, from: 900 }, source.items[2]])
+  }
+})
+
+test('이동이 끝난 자리에서 이어지는 다음 자막만 따라온다', () => {
+  const moving: Scene = { ...lanes.scene, items: [cut.scene.items[0], lanes.scene.items[3], cut.scene.items[1]],
+    effects: [{ id: 'down', effect: '이동', item: text.id, by: [0, 41], at: { ms: 0 }, ms: 500 }] }
+  expect(moveCaption(moving, text.id, 'to', 800, 0, []).items.map(i => i.from)).toEqual([undefined, 800, 1000])
+})
+
+test('다른 줄이 같은 시각에 바뀌어도 끄는 쪽의 빈 시간과 겹침만 센다', () => {
+  for (const to of [700, 1000, 1200]) {
+    const rows = captions(lanes.scene)
+    rows[0].to = to
+    const line = captionLine(lanes.scene, rows, rows[0], to)
+    expect(captionGap(line, rows[0], 'to')).toBe(1000 - to)
+    expect(captionGap(line, rows[1], 'from')).toBe(1000 - to)
+    expect(captionGap(line, rows[0], 'from')).toBe(0)
+    expect(captionGap(line, rows[1], 'to')).toBe(0)
+  }
+})
+
+test('같은 시각의 마커라도 다른 줄에 따로 붙인 마커는 남긴다', () => {
+  const linked = { ...lanes.scene, markers: ['top', 'bottom'].map(id => ({ id, name: id, ms: 1000 })),
+    items: lanes.scene.items.map((i, n) => ({ ...i, [n % 2 ? 'from' : 'to']: { marker: n < 2 ? 'top' : 'bottom' } })) }
+  const next = moveCaption(linked, text.id, 'to', 750, 0, [])
+  expect(next.markers?.map(m => m.ms)).toEqual([750, 1000])
+  expect(next.items).toEqual(linked.items)
 })
