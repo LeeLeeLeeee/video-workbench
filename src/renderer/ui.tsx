@@ -1,5 +1,6 @@
 // 여러 화면이 함께 쓰는 작은 조각.
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import type { Listening } from './audio'
 
 export interface MenuItem { label: string; on?: boolean; off?: boolean; act(): void }
 export interface MenuAt { x: number; y: number; items: MenuItem[] }
@@ -30,36 +31,64 @@ export const Play = ({ playing, onClick }: { playing: boolean; onClick(): void }
 export const Lock = () => <svg className="lock" viewBox="0 0 12 14" width="11" aria-label="잠김">
   <path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="2" /><rect y="6" width="12" height="8" rx="2" /></svg>
 
-/** 재생하는 동안 시각을 옮긴다. 끝에 닿으면 멈추거나 처음으로 돌아간다. */
-export function usePlayback([from, to]: [number, number], loop: boolean, start = from): {
-  ms: number; playing: boolean; seek(ms: number): void; toggle(): void; pause(): void
+/** 재생하는 동안 프레임마다 흐른 시간을 넘긴다. false를 돌려주면 멈춘다. */
+function follow(sound: Listening, onFrame: (elapsed: number) => boolean): () => void {
+  let frame = requestAnimationFrame(function step() {
+    if (onFrame(sound.ms())) frame = requestAnimationFrame(step)
+  })
+  return () => { cancelAnimationFrame(frame); sound.stop() }
+}
+
+/** 영상 전체를 이어서 재생한다. 시각은 지금 씬 안의 ms이고, 씬이 끝나면 onScene으로 다음 씬을 알린다. */
+export function useTimeline({ starts, end, index, sound, play, onScene }: {
+  /** 씬마다 영상에서 시작하는 시각. */
+  starts: number[]; end: number; index: number
+  /** 바뀌면 재생하던 소리를 새로 튼다. */
+  sound: unknown
+  play(ms: number): Listening; onScene(index: number): void
+}): { ms: number; playing: boolean; seek(ms: number): void; toggle(): void; pause(): void } {
+  const [ms, setMs] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const now = useRef({ ms, index, play, onScene })
+  now.current = { ms, index, play, onScene }
+  useEffect(() => {
+    if (!playing) return
+    const begin = starts[now.current.index]! + now.current.ms
+    let shown = now.current.index
+    return follow(now.current.play(begin), (elapsed) => {
+      const at = Math.min(end, begin + elapsed)
+      const scene = at === end ? shown : starts.findLastIndex((start) => start <= at)
+      if (scene !== shown) now.current.onScene(shown = scene)
+      setMs(at - starts[scene]!)
+      if (at === end) setPlaying(false)
+      return at < end
+    })
+  }, [playing, sound, end])
+  return {
+    ms, playing,
+    seek(value) { setPlaying(false); setMs(Math.max(0, value)) },
+    toggle() { if (!playing && starts[index]! + ms >= end) setMs(0); setPlaying(!playing) },
+    pause() { setPlaying(false) }
+  }
+}
+
+/** from과 to 사이를 되풀이해 재생한다. */
+export function useLoop([from, to]: [number, number], start: number, sound: unknown, play: (ms: number) => Listening): {
+  ms: number; playing: boolean; seek(ms: number): void; toggle(): void
 } {
   const [ms, setMs] = useState(start)
   const [playing, setPlaying] = useState(false)
-  const now = useRef(ms)
-  now.current = ms
+  const now = useRef({ ms, play })
+  now.current = { ms, play }
   useEffect(() => {
     if (!playing) return
-    let last = performance.now()
-    let frame = requestAnimationFrame(function step(time) {
-      const next = now.current + Math.max(0, time - last)
-      last = time
-      if (next >= to && !loop) {
-        setMs(to)
-        setPlaying(false)
-        return
-      }
-      setMs(next >= to ? from : next)
-      frame = requestAnimationFrame(step)
+    const begin = now.current.ms >= to ? from : now.current.ms
+    return follow(now.current.play(begin), (elapsed) => {
+      setMs(from + (begin - from + elapsed) % (to - from))
+      return true
     })
-    return () => cancelAnimationFrame(frame)
-  }, [playing, from, to, loop])
-  return {
-    ms, playing,
-    seek(value) { setPlaying(false); setMs(Math.min(to, Math.max(from, value))) },
-    toggle() { if (!playing && ms >= to) setMs(from); setPlaying(!playing) },
-    pause() { setPlaying(false) }
-  }
+  }, [playing, sound, from, to])
+  return { ms, playing, seek(value) { setPlaying(false); setMs(Math.min(to, Math.max(from, value))) }, toggle() { setPlaying(!playing) } }
 }
 
 /** 누른 채 끄는 동안 가로 위치를 0~1로 알려 준다. */
@@ -78,5 +107,27 @@ export function dragX(area: RefObject<HTMLElement | null>, onMove: (fraction: nu
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     move(e)
+  }
+}
+
+/** 누른 채 끈 거리를 알려 준다. 3픽셀이 안 되면 누른 것으로 본다. */
+export function dragBy(onMove: (dx: number, dy: number) => void, onEnd: (moved: boolean) => void) {
+  return (e: { clientX: number; clientY: number; button: number; preventDefault(): void; stopPropagation(): void }): void => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    let moved = false
+    const move = (event: { clientX: number; clientY: number }): void => {
+      const [dx, dy] = [event.clientX - e.clientX, event.clientY - e.clientY]
+      moved ||= Math.hypot(dx, dy) >= 3
+      if (moved) onMove(dx, dy)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      onEnd(moved)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
   }
 }

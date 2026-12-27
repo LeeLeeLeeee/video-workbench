@@ -1,6 +1,14 @@
 export type Point = [number, number]
 export type Transition = '컷' | '페이드' | '디더 디졸브'
+export interface Marker { id: string; name: string; ms: number; endOf?: string }
+export type MarkerRef = { marker: string; plus?: number }
+export type At = { ms: number } | MarkerRef | { after: string; plus?: number }
+export interface SoundClip { id: string; sound: string; at: At; volume: number }
+export interface SoundInfo { file: string; skip: number; source: string; license: string; checked: string }
+export type SoundLibrary = Record<string, SoundInfo>
+export type SoundSamples = Record<string, Float32Array> // 48 kHz mono, before skip and gain
 export interface Video {
+  backgroundSound?: { sound: string; volume: number; fade: [number, number] }
   title: string
   width: 320
   height: 180
@@ -9,7 +17,7 @@ export interface Video {
   scenes: { id: string; file: string; transition: Transition }[]
 }
 
-type Base = { id: string; from?: number; to?: number }
+type Base = { id: string; from?: number | MarkerRef; to?: number | MarkerRef }
 export type AssetItem = Base & {
   asset: string
   animation: string
@@ -29,7 +37,7 @@ export type TextItem = Base & { text: string; center: Point; size: number; color
 export type LineItem = Base & { line: Point[]; color: string }
 export type Item = AssetItem | TextItem | LineItem
 export type Ease = '가속' | '감속' | '부드럽게'
-type EffectBase = { id: string; at: { ms: number }; ms: number }
+type EffectBase = { id: string; at: At } & ({ ms: number; until?: never } | { until: MarkerRef; ms?: never })
 // Runs on one item. Slowed by 히트스톱 and 슬로 모션.
 export type ItemEffect = EffectBase & { item: string } & (
   | { effect: '리빌' | '디더 디졸브' | '라인 드로잉' }
@@ -44,7 +52,7 @@ export type ItemEffect = EffectBase & { item: string } & (
 // A value that holds for the whole effect. fade is [ms to rise, ms to fall].
 type Level = { amount: number; fade?: [number, number] }
 // Runs on the whole picture, so item is ''. Positions are scene coordinates.
-export type ScreenEffect = EffectBase & { item: '' } & (
+export type ScreenEffect = EffectBase & { item: ''; cut?: number } & (
   | { effect: '카메라'; center?: Point; follow?: string; zoom?: number; ease?: Ease }
   | { effect: '흔들림'; power: number; seed?: number }
   | { effect: '히트스톱' }
@@ -88,9 +96,21 @@ export interface Scene {
   ms: number
   items: Item[]
   effects: Effect[]
+  markers?: Marker[]
+  sounds?: SoundClip[]
   allowOverlap?: [string, string][]
   // An asset name or a #rrggbb color.
   background?: string
+}
+type NumericItem<T> = T extends Item ? Omit<T, 'from' | 'to'> & { from?: number; to?: number } : never
+type NumericEffect<T> = T extends Effect ? Omit<T, 'at' | 'ms' | 'until'> & { at: { ms: number }; ms: number } : never
+export type ResolvedItem = NumericItem<Item>
+export type ResolvedEffect = NumericEffect<Effect>
+export type ResolvedScreenEffect = NumericEffect<ScreenEffect>
+export interface ResolvedScene extends Scene {
+  items: ResolvedItem[]
+  effects: ResolvedEffect[]
+  sounds?: (Omit<SoundClip, 'at'> & { at: { ms: number } })[]
 }
 export interface Comment {
   id: string
@@ -122,13 +142,15 @@ export interface Project {
   scenes: Scene[]
   assets: Assets
   comments: Comment[]
+  sounds?: SoundLibrary
+  samples?: SoundSamples
 }
 export interface Box { id: string; x: number; y: number; w: number; h: number }
 export interface Issue {
   scene: string
   ms: number
   message: string
-  kind: '화면 밖' | '겹침' | '빈 화면' | '없는 에셋'
+  kind: '화면 밖' | '겹침' | '빈 화면' | '없는 에셋' | '시각' | '소리'
   items: string[]
   boxes: Box[]
 }

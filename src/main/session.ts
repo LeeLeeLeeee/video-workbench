@@ -5,9 +5,10 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { importBundle, replaceBundle } from '../core/assets'
 import { loadProject, readJson, saveJson } from '../core/files'
-import { commentsSchema, sceneSchema, videoSchema } from '../shared/schema'
-import type { Comment, Project, Scene, Video } from '../shared/types'
-import type { Edit, NewComment, View } from '../preload/api'
+import { decodeWav, silenceMs } from '../core/sound'
+import { commentsSchema, sceneSchema, soundsSchema, videoSchema } from '../shared/schema'
+import type { Comment, Project, Scene, SoundLibrary, SoundSamples, Video } from '../shared/types'
+import type { Edit, NewComment, PickedSound, View } from '../preload/api'
 import { startAgent, type AgentRun, type AgentTool } from './agent'
 import { serveFilm } from './filmServer'
 
@@ -28,7 +29,8 @@ interface RunRecord {
 interface Undo { files: Record<string, unknown>; review?: string; restore?: () => Promise<Project['assets']> }
 
 /** 실행 사본에 넣는 것. runs/와 뽑은 영상은 넣지 않는다. */
-const COPIED = ['AGENTS.md', 'CLAUDE.md', 'video.json', 'script.json', 'comments.json', 'scenes', 'assets']
+const COPIED = ['AGENTS.md', 'CLAUDE.md', 'video.json', 'script.json', 'comments.json', 'scenes', 'assets', 'sounds']
+const SOUNDS = 'sounds/sounds.json'
 const HISTORY_LIMIT = 100
 
 const RUN_ID = /^[\w-]+$/
@@ -39,6 +41,7 @@ export class Session {
   private reviews = new Map<string, { record: RunRecord; scene: Scene }>()
   private queue: Promise<unknown> = Promise.resolve()
   private lastFailure: string | null = null
+  private picked: { file: string; bytes: Buffer; samples: Float32Array } | null = null
 
   private constructor(readonly root: string, private project: Project, private hashes: Record<string, string>,
     private readonly film: { program: string; script: string }, private readonly changed: () => void) {}
@@ -62,6 +65,7 @@ export class Session {
       video: this.project.video,
       scenes: this.project.scenes,
       comments: this.project.comments,
+      sounds: this.sounds,
       canUndo: this.undos.length > 0,
       run: this.live && { scene: this.live.record.scene, tool: this.live.record.tool, activity: this.live.activity, startedAt: this.live.record.startedAt, stopping: this.live.stopping },
       reviews: Object.fromEntries([...this.reviews].map(([id, { scene }]) => [id, scene])),
@@ -70,6 +74,8 @@ export class Session {
   }
 
   get assets(): Project['assets'] { return this.project.assets }
+  get samples(): SoundSamples { return this.project.samples ?? {} }
+  private get sounds(): SoundLibrary { return this.project.sounds ?? {} }
   get running(): boolean { return this.live !== null }
   /** 렌더링에 넘기는 지금 프로젝트. */
   snapshot(): Project { return structuredClone(this.project) }
@@ -89,8 +95,35 @@ export class Session {
       }
       for (const { id } of this.project.video.scenes) if (!video.scenes.some((s) => s.id === id)) this.assertFree(id)
       if (edit.video) files['video.json'] = video
+      if (edit.sounds) {
+        files[SOUNDS] = soundsSchema.parse(edit.sounds)
+        await this.keepSounds(edit.sounds)
+      }
       await this.commit(files)
     })
+  }
+
+  /** WAV를 읽을 수 있는지 보고 겹치지 않는 이름을 정한다. 프로젝트에는 `edit`로 넣을 때 복사한다. */
+  async pickSound(wanted: string, bytes: Buffer): Promise<PickedSound> {
+    const samples = decodeWav(bytes)
+    const files = await readdir(join(this.root, 'sounds')).catch(() => [])
+    const used = new Set([...files, ...Object.keys(this.sounds).map((name) => `${name}.wav`)].map((name) => name.normalize().toLowerCase()))
+    let name = wanted.normalize()
+    for (let n = 2; used.has(`${name}.wav`.toLowerCase()); n++) name = `${wanted.normalize()} ${n}`
+    this.picked = { file: `${name}.wav`, bytes, samples }
+    return { name, file: this.picked.file, silence: silenceMs(samples) }
+  }
+
+  /** 새로 넣는 소리의 파일을 복사한다. 되돌려도 파일은 남긴다. */
+  private async keepSounds(library: SoundLibrary): Promise<void> {
+    for (const [name, { file }] of Object.entries(library)) {
+      if (name in this.sounds) continue
+      if (this.picked?.file !== file) throw new Error(`소리 파일이 없습니다: ${file}`)
+      await mkdir(join(this.root, 'sounds'), { recursive: true })
+      await writeFile(join(this.root, 'sounds', file), this.picked.bytes, { flag: 'wx' })
+      this.project.samples = { ...this.samples, [name]: this.picked.samples }
+      this.picked = null
+    }
   }
 
   /** 에셋을 복구했을 때만 화면의 그림을 다시 읽는다. */
@@ -277,6 +310,7 @@ export class Session {
 
   private current(file: string): unknown {
     if (file === 'video.json') return this.project.video
+    if (file === SOUNDS) return this.hashes[SOUNDS] ? this.sounds : null
     const row = this.project.video.scenes.find((s) => `scenes/${s.file}` === file)
     return this.project.scenes.find((s) => s.id === row?.id) ?? null
   }
@@ -287,9 +321,9 @@ export class Session {
     this.undos = [...this.undos, undo].slice(-HISTORY_LIMIT)
   }
 
-  /** 새 씬 파일, video.json, 지울 씬 파일 순서로 써서 도중에 끊겨도 video.json이 없는 파일을 가리키지 않는다. */
+  /** 소리 목록, 새 씬 파일, video.json, 지울 파일 순서로 써서 도중에 끊겨도 없는 파일이나 소리를 가리키지 않는다. */
   private async write(files: Record<string, unknown>): Promise<void> {
-    const order = (file: string): number => (files[file] === null ? 2 : file === 'video.json' ? 1 : 0)
+    const order = (file: string): number => (files[file] === null ? 2 : file === 'video.json' ? 1 : file === SOUNDS ? -1 : 0)
     for (const file of Object.keys(files).sort((a, b) => order(a) - order(b))) {
       const path = join(this.root, file)
       if (files[file] !== null) {
@@ -302,8 +336,9 @@ export class Session {
     }
     const video = (files['video.json'] ?? this.project.video) as Video
     const known = new Map(this.project.scenes.map((s) => [s.id, s]))
-    for (const value of Object.values(files)) if (value && 'items' in (value as object)) known.set((value as Scene).id, value as Scene)
-    this.project = { ...this.project, video, scenes: video.scenes.map((row) => known.get(row.id)!) }
+    for (const [file, value] of Object.entries(files)) if (value && file.startsWith('scenes/')) known.set((value as Scene).id, value as Scene)
+    const sounds = SOUNDS in files ? files[SOUNDS] as SoundLibrary | null ?? {} : this.sounds
+    this.project = { ...this.project, video, sounds, scenes: video.scenes.map((row) => known.get(row.id)!) }
   }
 
   private async saveComments(comments: Comment[]): Promise<void> {
@@ -361,13 +396,14 @@ const writeJson = (path: string, data: unknown): Promise<void> => writeFile(path
 
 async function jsonHashes(root: string): Promise<Record<string, string>> {
   const scenes = (await readdir(join(root, 'scenes'))).map((name) => `scenes/${name}`)
-  const files = [...scenes, 'video.json', 'script.json', 'comments.json'].filter((file) => existsSync(join(root, file)))
+  const files = [...scenes, 'video.json', 'script.json', 'comments.json', SOUNDS].filter((file) => existsSync(join(root, file)))
   return Object.fromEntries(await Promise.all(files.map(async (file) => [file, (await readFile(join(root, file))).toString('base64')])))
 }
 
 function promptFor(project: Project, sceneId: string, file: string, comments: Comment[]): string {
   const scene = project.scenes.find((s) => s.id === sceneId)!
   const number = String(project.video.scenes.findIndex((s) => s.id === sceneId) + 1).padStart(2, '0')
+  const markers = scene.markers?.map((m) => `「${m.name}」(id ${m.id}, ${m.ms}밀리초)`).join(', ')
   const rows = comments.map((c) => {
     const target = c.item ? `항목 ${c.item}` : '씬 전체'
     return `- ${target}, ${c.from}~${c.to}밀리초: 「${c.text}」`
@@ -377,7 +413,11 @@ function promptFor(project: Project, sceneId: string, file: string, comments: Co
     `고칠 파일은 scenes/${file} 하나입니다(씬 「${scene.title}」). 다른 파일은 고치지 않습니다.`,
     `코멘트의 시각은 이 씬이 시작한 때부터 밀리초입니다. 구간은 어디를 말하는지 알려 주는 표시입니다.`,
     ...rows,
-    `코멘트가 말한 것만 바꾸고 나머지 값, 항목 순서, ID는 그대로 둡니다. 늦추거나 당길 때는 그 이펙트의 at.ms만, 동작의 빠르기는 speed만 바꿉니다.`,
+    `코멘트가 말한 것만 바꾸고 나머지 값, 항목 순서, ID는 그대로 둡니다. 동작의 빠르기는 speed만 바꿉니다.`,
+    ...(markers ? [`이 씬의 마커: ${markers}. at이나 until에 marker가 있으면 그 마커에, after가 있으면 그 히트스톱이나 슬로 모션의 끝에 연결된 시각입니다.`,
+      `「타격을 늦게」처럼 마커가 가리키는 순간을 옮기라는 말이면 markers에서 그 마커의 ms만 바꿉니다. 연결된 이펙트와 소리는 저절로 따라오니 따로 고치지 않습니다.`] : []),
+    `이펙트나 소리 하나만 늦추거나 당길 때는 연결을 그대로 두고 at의 plus만(at.ms로 적혀 있으면 at.ms만) 바꿉니다.`,
+    ...(scene.sounds?.length ? [`소리는 sounds에 있습니다. 크기는 volume(dB)만 바꾸고, 정도를 말하지 않은 「더 크게」와 「더 작게」는 3~6dB입니다. 소리를 고치면 \`film sound ${number}\`로 시작 시각과 최대 크기를 재서 0 dBFS를 넘지 않는지 봅니다.`] : []),
     `고친 뒤 \`film check\`로 검수하고, \`film still ${number} --at 1.2\`(초)로 뽑은 still.png를 열어 확인합니다. film은 다른 명령과 잇지 말고 그대로 실행합니다.`,
     `끝나면 무엇을 얼마나 바꿨는지 한 줄로 답합니다.`
   ].join('\n')

@@ -1,12 +1,16 @@
 import { z } from 'zod'
-import type { Comment, Scene, Video } from './types'
+import type { Comment, Scene, SoundLibrary, Video } from './types'
+import { resolveScene } from './time'
 
 const name = z.string().min(1)
 const id = name.regex(/^[\p{L}\p{N}_-]+$/u)
 const ms = z.int().nonnegative()
 const point = z.tuple([z.int(), z.int()])
 const color = z.string().regex(/^#[0-9a-f]{6}$/i)
-const base = { id, from: ms.optional(), to: ms.optional() }
+const markerRef = z.strictObject({ marker: id, plus: z.int().optional() })
+const at = z.union([z.strictObject({ ms }), markerRef, z.strictObject({ after: id, plus: z.int().optional() })])
+const boundary = z.union([ms, markerRef]).optional()
+const base = { id, from: boundary, to: boundary }
 const item = z.union([
   z.strictObject({
     ...base, asset: name, animation: name, speed: z.number().positive(),
@@ -17,8 +21,8 @@ const item = z.union([
   z.strictObject({ ...base, text: name, center: point, size: z.int().positive(), color: color.optional() }),
   z.strictObject({ ...base, line: z.array(point).min(2), color })
 ])
-const effectBase = { id, item: id, at: z.strictObject({ ms }), ms: z.int().positive() }
-const screenBase = { ...effectBase, item: z.literal('') }
+const effectBase = { id, item: id, at, ms: z.int().positive().optional(), until: markerRef.optional() }
+const screenBase = { ...effectBase, item: z.literal(''), cut: ms.optional() }
 const ease = z.enum(['가속', '감속', '부드럽게']).optional()
 const angle = z.number()
 const seed = z.int().optional()
@@ -35,7 +39,7 @@ const effect = z.discriminatedUnion('effect', [
   z.strictObject({ ...effectBase, effect: z.literal('동작'), animation: name, speed: size.optional() }),
   z.strictObject({ ...effectBase, effect: z.literal('잔상'), count: count.max(12), gap: count, color }),
   // 0 ms cuts straight to the new framing.
-  z.strictObject({ ...screenBase, effect: z.literal('카메라'), ms, center: point.optional(), follow: id.optional(), zoom: z.number().min(0.5).max(6).optional(), ease }),
+  z.strictObject({ ...screenBase, effect: z.literal('카메라'), ms: ms.optional(), center: point.optional(), follow: id.optional(), zoom: z.number().min(0.5).max(6).optional(), ease }),
   z.strictObject({ ...screenBase, effect: z.literal('흔들림'), power: size, seed }),
   z.strictObject({ ...screenBase, effect: z.literal('히트스톱') }),
   z.strictObject({ ...screenBase, effect: z.literal('슬로 모션'), rate: share }),
@@ -57,13 +61,17 @@ const effect = z.discriminatedUnion('effect', [
 ])
 const unique = (rows: { id: string }[]) => new Set(rows.map(row => row.id)).size === rows.length
 
-export const sceneSchema: z.ZodType<Scene> = z.strictObject({
+const sceneShape = z.strictObject({
   id, title: name, ms: z.int().positive(),
+  markers: z.array(z.strictObject({ id, name, ms, endOf: id.optional() })).refine(unique, '마커 ID가 중복됩니다.').optional(),
+  sounds: z.array(z.strictObject({ id, sound: name, at, volume: z.number() })).refine(unique, '소리 ID가 중복됩니다.').optional(),
   items: z.array(item).refine(unique, '항목 ID가 중복됩니다.'),
   effects: z.array(effect).refine(unique, '이펙트 ID가 중복됩니다.'),
   allowOverlap: z.array(z.tuple([id, id])).optional(),
   background: name.optional()
 }).superRefine((scene, ctx) => {
+  try { resolveScene(scene as Scene) }
+  catch (err) { ctx.addIssue({ code: 'custom', message: (err as Error).message }) }
   const known = (ref?: string) => ref === undefined || scene.items.some(i => i.id === ref)
   for (const e of scene.effects) {
     if (e.item === '') {
@@ -80,7 +88,14 @@ export const sceneSchema: z.ZodType<Scene> = z.strictObject({
   }
 })
 
+// resolveScene enforces the mutually exclusive ms / until fields across all effect kinds.
+export const sceneSchema = sceneShape as z.ZodType<Scene>
+export const soundsSchema: z.ZodType<SoundLibrary> = z.record(name, z.strictObject({
+  file: z.string().regex(/^[^/\\\0]+\.wav$/i), skip: ms, source: z.string(), license: z.string(), checked: z.string()
+}))
+
 export const videoSchema: z.ZodType<Video> = z.strictObject({
+  backgroundSound: z.strictObject({ sound: name, volume: z.number(), fade: z.tuple([ms, ms]) }).optional(),
   title: name, width: z.literal(320), height: z.literal(180), fps: z.literal(60),
   scenes: z.array(z.strictObject({
     id, file: z.string().regex(/^[\p{L}\p{N}_-]+\.json$/u),

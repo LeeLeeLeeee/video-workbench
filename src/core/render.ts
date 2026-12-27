@@ -2,13 +2,14 @@ import { BrowserWindow } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { rename, rm } from 'node:fs/promises'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { mixSound, sceneStart } from './sound'
 import type { Issue, Project } from '../shared/types'
 
 type Result = string | Issue[] | undefined
-type Job = { command: 'still' | 'sheet' | 'check'; at?: number } |
+type Job = { command: 'still' | 'sheet' | 'check' | 'sound'; at?: number } |
   { command: 'render'; signal: AbortSignal; frame: (bytes: ArrayBuffer) => Promise<void> }
 
 // Each job has its own hidden canvas and IPC scope. No handlers are registered on the editor.
@@ -43,14 +44,50 @@ export async function paint(project: Project, job: Job): Promise<Result> {
 
 const tool = (name: string) => existsSync('/opt/homebrew/bin/' + name) ? '/opt/homebrew/bin/' + name : name
 
+function wav(samples: Float32Array) {
+  const head = Buffer.alloc(44)
+  head.write('RIFF')
+  head.writeUInt32LE(36 + samples.byteLength, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(3, 20) // IEEE float
+  head.writeUInt16LE(1, 22)
+  head.writeUInt32LE(48000, 24)
+  head.writeUInt32LE(48000 * 4, 28)
+  head.writeUInt16LE(4, 32)
+  head.writeUInt16LE(32, 34)
+  head.write('data', 36)
+  head.writeUInt32LE(samples.byteLength, 40)
+  return Buffer.concat([head, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)])
+}
+
 export async function renderVideo(project: Project, output: string, onProgress: (fraction: number) => void,
-  signal: AbortSignal): Promise<void> {
+  signal: AbortSignal, index?: number): Promise<void> {
+  signal.throwIfAborted()
+  const { scenes, video } = project
+  const cut = index === undefined ? project : { ...project, scenes: [scenes[index]], video: { ...video, scenes: [video.scenes[index]] } }
+  if (!video.backgroundSound && !scenes.some(s => s.sounds?.length)) return encode(cut, output, onProgress, signal)
+  const mix = mixSound(project)
+  const audio = index === undefined ? mix : mix.subarray(sceneStart(scenes, index), sceneStart(scenes, index + 1))
+  if (audio.some(x => !Number.isFinite(x) || Math.abs(x) > 1)) throw new Error('합친 소리가 0 dBFS를 넘습니다. 소리 크기를 줄여 주세요.')
+  const path = output + '.' + randomUUID() + '.wav'
+  try {
+    await writeFile(path, wav(audio), { flag: 'wx', signal })
+    await encode(cut, output, onProgress, signal, path)
+  } finally {
+    await rm(path, { force: true })
+  }
+}
+
+async function encode(project: Project, output: string, onProgress: (fraction: number) => void,
+  signal: AbortSignal, audio?: string) {
   signal.throwIfAborted()
   const tmp = output + '.' + randomUUID() + '.mp4'
   const total = project.scenes.reduce((n, s) => n + Math.round(s.ms * 60 / 1000), 0)
+  // The default AAC coder can stall on a short transient after a long silent lead-in.
   const ff = spawn(tool('ffmpeg'), [
     '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', '1920x1080', '-r', '60', '-i', 'pipe:0',
-    '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp
+    ...(audio ? ['-i', audio, '-c:a', 'aac', '-b:a', '192k', '-aac_coder', 'fast'] : ['-an']), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp
   ], { stdio: ['pipe', 'ignore', 'pipe'] })
   let error = '', count = 0
   ff.stderr.on('data', buf => { error += buf })

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { z } from 'zod'
 import { listBundles } from '../core/assets'
 import { renderVideo } from '../core/render'
@@ -62,6 +62,12 @@ const handlers: { [K in Exclude<keyof FilmApi, 'onView' | 'onExport'>]: FilmApi[
     return picked.filePaths[0] ? openProject(picked.filePaths[0]) : null
   },
   assets: async () => need().assets,
+  samples: async () => need().samples,
+  async pickSound() {
+    const session = need()
+    const file = process.env.FILM_SOUND ?? (await dialog.showOpenDialog(win!, { title: '소리 추가', properties: ['openFile'], filters: [{ name: 'WAV', extensions: ['wav'] }] })).filePaths[0]
+    return file ? session.pickSound(basename(file).replace(/\.wav$/i, ''), readFileSync(file)) : null
+  },
   edit: (edit: Edit) => need().edit(edit),
   undo: () => need().undo(),
   bundles: () => listBundles(library),

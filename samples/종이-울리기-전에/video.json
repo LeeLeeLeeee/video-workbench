@@ -24,5 +24,13 @@
       "file": "04-hit.json",
       "transition": "페이드"
     }
-  ]
+  ],
+  "backgroundSound": {
+    "sound": "홀 바람",
+    "volume": -34,
+    "fade": [
+      800,
+      1500
+    ]
+  }
 }

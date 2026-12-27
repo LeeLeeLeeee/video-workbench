@@ -142,3 +142,53 @@ aside small { color: var(--dim); text-align: center; }
 .compare footer .main { width: 120px; }
 .compare .issue { height: 36px; }
 .again { width: 520px; height: 36px; padding: 0 12px; border: 1px solid var(--act); border-radius: 6px; font-size: 16px; }
+
+.was { top: 1px; height: 22px; border-left: 2px solid #4f7899; margin-left: -1px; pointer-events: none; }
+.marker { position: absolute; left: 0; top: -16px; width: 0; }
+.marker > button { position: absolute; top: 0; transform: translateX(-50%); height: 17px; max-width: 110px; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #10202e; background: #6fa6d2; border: 0; border-radius: 3px; cursor: ew-resize; }
+.marker.on { z-index: 1; }
+.marker.on > button { background: var(--blue); }
+.marker > input { position: absolute; top: -3px; transform: translateX(-50%); field-sizing: content; min-width: 60px; max-width: 160px; height: 22px; padding: 0 6px; font-size: 13px; text-align: center; background: #1b1b1e; border: 1px solid var(--blue); border-radius: 4px; }
+.marker > i { left: -1px; top: 17px; height: 22px; border-left: 2px solid var(--blue); pointer-events: none; }
+.add { position: absolute; top: -16px; transform: translateX(-50%); height: 17px; padding: 0 5px; font-size: 12px; color: var(--blue); background: none; border: 0; }
+.follower { top: 14px; width: 9px; height: 10px; margin-left: -4px; cursor: ew-resize; background: linear-gradient(var(--blue), var(--blue)) center / 3px 7px no-repeat; }
+.moving { position: absolute; bottom: 64px; transform: translateX(-50%); padding: 9px 14px; white-space: nowrap; font-weight: 600; background: #1b1b1e; border: 1px solid var(--blue); border-radius: 6px; pointer-events: none; }
+.moving b { position: static; display: inline; color: var(--blue); }
+.moving small { margin-left: 14px; font-size: 14px; font-weight: 400; color: var(--dim); }
+.bar { z-index: 1; }
+.bar.tall { pointer-events: none; }
+.bar.tall > * { pointer-events: auto; }
+.bar.tall .marker > i { height: 147px; }
+.bar.tall .head::after { content: ''; position: absolute; left: 6px; top: 14px; height: 129px; border-left: 1px solid var(--dim); pointer-events: none; }
+.sounding { position: absolute; left: 1134px; top: 572px; width: 122px; padding: 0; }
+
+.sounds { position: absolute; left: 268px; bottom: 24px; width: 726px; height: 96px; }
+.sounds > h2 { position: absolute; right: calc(100% + 14px); top: 5px; font-size: 13px; font-weight: 400; color: var(--dim); white-space: nowrap; }
+.sounds > h2.low { top: 73px; }
+.lanes { position: relative; height: 66px; }
+.lane { position: absolute; left: 0; right: 0; background: #131314; }
+.sound, .background { position: absolute; overflow: hidden; color: #3f9a72; background: #14352a; border: 0; border-radius: 3px; text-align: left; }
+.sound canvas, .background canvas { position: absolute; left: 0; top: 0; }
+.sound span, .background span { position: absolute; left: 6px; bottom: 2px; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/1.2 inherit; font-family: inherit; color: var(--fg); text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000; }
+.sound span.over { left: auto; right: 6px; }
+.sound span.cut { color: var(--bad); }
+.sound.linked { box-shadow: inset 2px 0 var(--blue); }
+.sound.past { opacity: .5; }
+.sound.on, .background.on { color: #d9673f; background: #4c281c; outline: 2px solid var(--act); outline-offset: -1px; }
+.level { position: absolute; left: 0; right: 0; height: 9px; margin-top: -4px; cursor: ns-resize; background: linear-gradient(#fff, #fff) center / 26px 7px no-repeat, linear-gradient(#fff, #fff) center / 100% 1px no-repeat; }
+.background { left: 0; bottom: 0; width: 726px; height: 28px; padding: 0; }
+.background.empty { background: none; border: 1px dashed var(--edge); }
+.background.empty span { color: var(--dim); }
+.tune { position: absolute; z-index: 2; transform: translateX(-50%); display: flex; height: 32px; border: 1px solid var(--act); border-radius: 6px; background: #1b1b1e; }
+.tune button { height: 30px; padding: 0 13px; background: none; border: 0; border-radius: 0; font-size: 13px; }
+.tune button + button { border-left: 1px solid var(--edge); }
+.sounds .new { position: absolute; left: 866px; top: 0; width: 122px; padding: 0; }
+.walk { position: absolute; left: 866px; bottom: 4px; width: 122px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.walk button { flex: none; width: 32px; padding: 0; }
+.walk strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.replacement label { display: grid; gap: 6px; margin-top: 16px; color: var(--dim); }
+.replacement label input { height: 36px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 6px; }
+.replacement form p { margin-top: 14px; }
+.replacement form footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.compare h2 button { height: auto; padding: 0; font-size: 18px; color: inherit; background: none; border: 0; }
+.menu { max-height: 780px; overflow-y: auto; }

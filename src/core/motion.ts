@@ -1,5 +1,6 @@
+import { resolveScene } from '../shared/time'
 // Where things are at a given time. Pure numbers, no canvas. The same scene and time always give the same answer.
-import type { Ease, Effect, Item, Point, Scene, ScreenEffect } from '../shared/types'
+import type { Ease, Issue, ResolvedEffect as Effect, Item, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect } from '../shared/types'
 
 export const clamp = (v: number) => Math.max(0, Math.min(1, v))
 export const smooth = (v: number) => v * v * (3 - 2 * v)
@@ -19,13 +20,14 @@ export function noise(seed: number, a: number, b = 0) {
   return ((h ^ h >>> 15) >>> 0) / 2 ** 32
 }
 
-export function screen<K extends ScreenEffect['effect']>(scene: Scene, kind: K) {
-  return scene.effects.filter((e): e is Extract<ScreenEffect, { effect: K }> => e.effect === kind)
+export function screen<K extends ScreenEffect['effect']>(scene: Scene, kind: K, ms?: number) {
+  return scene.effects.filter((e): e is Extract<ScreenEffect, { effect: K }> => e.effect === kind && (ms === undefined || !('cut' in e) || e.cut === undefined || ms < e.cut))
 }
 
 // Playback time that passed for items since `from`, with 히트스톱 and 슬로 모션 taken out.
 // Items that start later are not pushed back. Only what is already under way takes longer.
-export function elapsed(scene: Scene, from: number, ms: number) {
+export function elapsed(source: Source, from: number, ms: number) {
+  const scene = resolveScene(source)
   if (ms <= from) return ms - from
   const slow = scene.effects.filter(e => (e.effect === '히트스톱' || e.effect === '슬로 모션') && e.at.ms < ms && e.at.ms + e.ms > from)
   if (!slow.length) return ms - from
@@ -38,9 +40,45 @@ export function elapsed(scene: Scene, from: number, ms: number) {
   return sum
 }
 
+export function checkTiming(source: Source, scene = resolveScene(source)): Issue[] {
+  const issues: Issue[] = []
+  function warn(id: string, ms: number, message: string) {
+    issues.push({ scene: scene.id, ms, kind: '시각', items: [id], boxes: [], message: id + ' · ' + message })
+  }
+  const pauses = scene.effects.filter(e => e.effect === '히트스톱' || e.effect === '슬로 모션')
+  pauses.sort((a, b) => a.at.ms - b.at.ms)
+  let latest: Effect | undefined
+  for (const e of pauses) {
+    if (latest && e.at.ms < latest.at.ms + latest.ms) warn(e.id, e.at.ms, latest.id + '와 시간 조절 구간이 겹칩니다.')
+    if (!latest || e.at.ms + e.ms > latest.at.ms + latest.ms) latest = e
+  }
+  // elapsed is monotone, including while a hit stop holds the same pose.
+  function checkEnd(e: Effect, expected: number, marker: string) {
+    let lo = e.at.ms, hi = lo + e.ms + pauses.reduce((sum, p) => sum + p.ms, 0)
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (elapsed(scene, e.at.ms, mid) >= e.ms) hi = mid
+      else lo = mid
+    }
+    if (Math.abs(hi - expected) < 1000 / 60) return
+    warn(e.id, expected, marker + ' 기준 ' + expected + 'ms와 이동 끝 ' + hi + 'ms가 다릅니다.')
+  }
+  for (const m of scene.markers ?? []) {
+    if (m.ms > scene.ms) warn(m.id, m.ms, '씬 밖에 있는 마커입니다.')
+    if (m.endOf) checkEnd(scene.effects.find(e => e.id === m.endOf)!, m.ms, m.name)
+  }
+  scene.effects.forEach((e, i) => {
+    if (e.at.ms < 0 || e.at.ms >= scene.ms) warn(e.id, e.at.ms, '씬 밖에서 시작합니다.')
+    const until = source.effects[i].until
+    if (e.effect === '이동' && until) checkEnd(e, e.at.ms + e.ms, until.marker)
+  })
+  return issues
+}
+
 export const progress = (scene: Scene, e: Effect, ms: number) => clamp(elapsed(scene, e.at.ms, ms) / e.ms)
 
-export function shift(scene: Scene, id: string, ms: number): Point {
+export function shift(source: Source, id: string, ms: number): Point {
+  const scene = resolveScene(source)
   let dx = 0, dy = 0
   for (const e of scene.effects) {
     if (e.effect !== '이동' || e.item !== id) continue
@@ -58,7 +96,8 @@ function home(item: Item): Point {
 
 export interface View { x: number; y: number; k: number; w: number; h: number }
 // The part of the scene on screen. One scene pixel covers k output pixels and k is whole, so pixels never blur or vary in size.
-export function viewAt(scene: Scene, ms: number): View {
+export function viewAt(source: Source, ms: number): View {
+  const scene = resolveScene(source)
   let x = 160, y = 90, zoom = 1
   for (const e of screen(scene, '카메라').sort((a, b) => a.at.ms - b.at.ms)) {
     if (ms < e.at.ms) break
@@ -74,7 +113,7 @@ export function viewAt(scene: Scene, ms: number): View {
     y += (cy - y) * t
     zoom *= ((e.zoom ?? zoom) / zoom) ** t
   }
-  for (const e of screen(scene, '흔들림')) {
+  for (const e of screen(scene, '흔들림', ms)) {
     const t = (ms - e.at.ms) / e.ms
     if (t < 0 || t >= 1) continue
     // A new direction every two frames, dying away.
@@ -93,7 +132,7 @@ export const corner = (v: View, depth = 1): Point =>
   [Math.round((v.x - 160) * depth + 160 - v.w / 2), Math.round((v.y - 90) * depth + 90 - v.h / 2)]
 
 // Screen point (320x180) to scene coordinates and back.
-export function toScene(scene: Scene, ms: number, [x, y]: Point): Point {
+export function toScene(scene: Source, ms: number, [x, y]: Point): Point {
   const v = viewAt(scene, ms), [ox, oy] = corner(v)
   return [Math.round(x * 6 / v.k) + ox, Math.round(y * 6 / v.k) + oy]
 }

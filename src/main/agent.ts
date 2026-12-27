@@ -100,6 +100,7 @@ interface LineEvent { activity?: string; end?: { ok: boolean; message: string } 
 function toolWords(name: string, input: unknown): string {
   if (name === 'Bash') {
     const command = isObject(input) ? text(input.command) : ''
+    if (/\bfilm sound\b/.test(command)) return '소리 재기'
     return command.includes('check') ? '자동 검수' : '화면 확인'
   }
   return name === 'Write' || name === 'Edit' ? '고치기' : '파일 읽기'

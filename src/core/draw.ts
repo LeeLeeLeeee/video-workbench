@@ -1,6 +1,8 @@
-import type { AssetItem, Assets, Box, Issue, Motion, Particles, Point, Scene, ScreenEffect, Transition } from '../shared/types'
-import { clamp, corner, curve, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
+import { resolveScene } from '../shared/time'
+import type { ResolvedItem, Assets, Box, Issue, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
+import { checkTiming, clamp, corner, curve, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
 import { shade } from './shader'
+type AssetItem = Extract<ResolvedItem, { asset: string }>
 
 const S = 6
 const ink = '#232b44'
@@ -247,7 +249,7 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
     boxes.push({ id, x: x * k, y: y * k, w: w * k, h: h * k })
   }
   const extras = small ? scene.effects.filter((e): e is Extract<ScreenEffect, { effect: '입자' | '스피드 라인' }> =>
-    ms >= e.at.ms && (e.effect === '입자' || (e.effect === '스피드 라인' && ms < e.at.ms + e.ms))) : []
+    ms >= e.at.ms && (!('cut' in e) || e.cut === undefined || ms < e.cut) && (e.effect === '입자' || (e.effect === '스피드 라인' && ms < e.at.ms + e.ms))) : []
   const drawExtras = (behind?: string) => {
     for (const e of extras) {
       if (e.behind !== behind) continue
@@ -332,8 +334,9 @@ function drawGhosts(ctx: CanvasRenderingContext2D, scene: Scene, item: AssetItem
   }
 }
 
-export function drawFrame(canvas: HTMLCanvasElement, scene: Scene, ms: number,
+export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
   a: DrawAssets, transition: Transition = '컷'): Box[] {
+  const scene = resolveScene(source)
   if (canvas.width !== 1920) canvas.width = 1920
   if (canvas.height !== 1080) canvas.height = 1080
   const ctx = ctx2d(canvas)
@@ -376,7 +379,8 @@ export function drawFrame(canvas: HTMLCanvasElement, scene: Scene, ms: number,
   return boxes
 }
 
-export function checkScene(scene: Scene, a: DrawAssets): Issue[] {
+export function checkScene(source: Source, a: DrawAssets): Issue[] {
+  const scene = resolveScene(source)
   const issues = new Map<string, Issue>()
   const ctx = ctx2d()
   // Lines and background layers are meant to touch other things.
@@ -413,5 +417,5 @@ export function checkScene(scene: Scene, a: DrawAssets): Issue[] {
       }
     }
   }
-  return [...issues.values()]
+  return [...checkTiming(source, scene), ...issues.values()]
 }

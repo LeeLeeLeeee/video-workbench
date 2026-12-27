@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { drawFrame, type DrawAssets } from '../core/draw'
 import type { Box, Issue, Scene } from '../shared/types'
 import { Ticks } from './Bar'
-import { changedRange, changes, itemName, seconds } from './model'
-import { dragX, Play, usePlayback } from './ui'
+import { changedRange, changes, itemName, seconds, type SoundLength } from './model'
+import type { Listening } from './audio'
+import { dragX, Play, useLoop } from './ui'
 
 const SCALE = 2
 
@@ -22,14 +23,20 @@ export const Frame = ({ box, tone, scale }: { box: Box; tone: string; scale: num
   <i className={`frame ${tone}`} style={{ left: box.x * scale - 4, top: box.y * scale - 4, width: box.w * scale + 8, height: box.h * scale + 8 }} />
 
 /** 바뀐 구간만 두 버전을 같은 시각으로 재생한다. */
-export function Compare({ before, after, assets, issues, onClose, onApprove, onReject, onAgain }: {
-  before: Scene; after: Scene; assets: DrawAssets; issues: Issue[]
+export type VersionName = '이전 버전' | '새 버전'
+
+export function Compare({ before, after, assets, issues, length, listen, onClose, onApprove, onReject, onAgain }: {
+  before: Scene; after: Scene; assets: DrawAssets; issues: Issue[]; length: SoundLength
+  listen(version: VersionName, from: number, loop: [number, number]): Listening
   onClose(): void; onApprove(): void; onReject(): void; onAgain(text: string, range: [number, number]): void
 }) {
-  const list = changes(before, after)
-  const [from, to] = changedRange(before, after, list)
+  const list = changes(before, after, length)
+  const [from, to] = changedRange(before, after, list, length)
   const clip = list.find((c) => c.before || c.after)
-  const { ms, playing, seek, toggle } = usePlayback([from, to], true, clip ? Math.min(to, (clip.after ?? clip.before)![0] + 60) : from)
+  const [voice, setVoice] = useState<VersionName>('새 버전')
+  const { ms, playing, seek, toggle } = useLoop([from, to], clip ? Math.min(to, (clip.start ?? (clip.after ?? clip.before)![0]) + 60) : from, voice, (at) => listen(voice, at, [from, to]))
+  const voiced = before.sounds?.length || after.sounds?.length
+  const title = (name: VersionName) => <button aria-pressed={voice === name} title={`${name}의 소리 듣기`} onClick={() => setVoice(name)}>{name}{voiced && voice === name ? ' · 소리' : ''}</button>
   const track = useRef<HTMLDivElement>(null)
   const [asking, setAsking] = useState(false)
   const marked = [...new Set(list.map((c) => c.item))]
@@ -40,7 +47,7 @@ export function Compare({ before, after, assets, issues, onClose, onApprove, onR
     {span && clip && <i className={`clip ${tone}`} style={{ left: at(span[0]), right: `calc(100% - ${at(span[1])})` }}>{clip.label}</i>}</div></div>
   const send = (text: string): void => { if (text.trim()) onAgain(text.trim(), [from, to]) }
   return <main className="compare">
-    <header><h2>이전 버전</h2><h2 className="new">새 버전</h2><p title={list.map((c) => c.text).join('\n')}>{list.slice(0, 2).map((c) => c.text).join('   ')}{list.length > 2 ? ` 외 ${list.length - 2}개` : ''}</p>
+    <header><h2>{title('이전 버전')}</h2><h2 className="new">{title('새 버전')}</h2><p title={list.map((c) => c.text).join('\n')}>{list.slice(0, 2).map((c) => c.text).join('   ')}{list.length > 2 ? ` 외 ${list.length - 2}개` : ''}</p>
       <button onClick={onClose}>닫기</button></header>
     <div className="pair">
       <Version scene={before} ms={ms} assets={assets} marked={marked} tone="old" />

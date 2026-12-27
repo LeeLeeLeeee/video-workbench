@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, unlinkSync } from 'node:fs'
 import { link, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { commentsSchema, sceneSchema, videoSchema } from '../shared/schema'
+import { commentsSchema, sceneSchema, soundsSchema, videoSchema } from '../shared/schema'
 import type { Project } from '../shared/types'
+import { decodeWav } from './sound'
 import { loadAssets } from './assets'
 
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
@@ -73,5 +74,16 @@ export async function loadProject(root: string): Promise<Project & { hashes: Rec
     return scene
   }))
   const comments = commentsSchema.parse(await read('comments.json'))
-  return { video, scenes, comments, hashes, assets: await loadAssets(root) }
+  const sounds = soundsSchema.parse(await read('sounds/sounds.json').catch(err => {
+    if (err.code === 'ENOENT') return {}
+    throw err
+  }))
+  const samples: Record<string, Float32Array> = Object.create(null)
+  await Promise.all(Object.entries(sounds).map(async ([name, info]) => {
+    const bytes = await readFile(join(root, 'sounds', info.file)).catch(err => {
+      if (err.code !== 'ENOENT') throw err
+    })
+    if (bytes) samples[name] = decodeWav(bytes)
+  }))
+  return { video, scenes, comments, hashes, sounds, samples, assets: await loadAssets(root) }
 }

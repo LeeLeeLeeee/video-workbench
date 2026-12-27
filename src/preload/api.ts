@@ -1,5 +1,5 @@
 // 화면과 주 프로세스가 주고받는 값. 자료형만 있다.
-import type { Assets, BundleInfo, Comment, Scene, Video } from '../shared/types'
+import type { Assets, BundleInfo, Comment, Scene, SoundLibrary, SoundSamples, Video } from '../shared/types'
 
 export type AgentTool = 'claude' | 'codex'
 
@@ -8,6 +8,7 @@ export interface View {
   video: Video
   scenes: Scene[]
   comments: Comment[]
+  sounds: SoundLibrary
   canUndo: boolean
   run: { scene: string; tool: AgentTool; activity: string; startedAt: string; stopping: boolean } | null
   /** 씬마다 승인을 기다리는 새 버전. */
@@ -17,13 +18,17 @@ export interface View {
 }
 
 /** 바꾼 뒤의 값 전체. null은 씬을 지운다. */
-export interface Edit { video?: Video; scenes?: Record<string, Scene | null> }
+export interface Edit { video?: Video; scenes?: Record<string, Scene | null>; sounds?: SoundLibrary }
+/** 고른 WAV. 이 이름과 파일로 `edit`의 sounds에 넣으면 그때 프로젝트에 복사한다. silence는 앞 무음의 길이(ms)다. */
+export interface PickedSound { name: string; file: string; silence: number }
 export interface NewComment { scene: string; item: string; from: number; to: number; text: string }
 
 export interface FilmApi {
   current(): Promise<View | null>
   open(): Promise<View | null>
   assets(): Promise<Assets>
+  samples(): Promise<SoundSamples>
+  pickSound(): Promise<PickedSound | null>
   edit(edit: Edit): Promise<void>
   undo(): Promise<boolean>
   bundles(): Promise<BundleInfo[]>

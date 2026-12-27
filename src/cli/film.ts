@@ -4,6 +4,7 @@ import { writeFile, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { soundReport } from '../core/sound'
 import { loadProject } from '../core/files'
 import { paint, renderVideo } from '../core/render'
 
@@ -19,16 +20,20 @@ app.once('quit', () => {
 
 async function main([command, ...args]: string[]) {
   const project = await loadProject(process.cwd())
-  const usage = 'film still 02 --at 1.2 | film sheet | film check | film render [--scene 02]'
-  let at = 0
-  if (command === 'still' || (command === 'render' && args.length)) {
-    const selector = command === 'still' ? args.shift() : args.shift() === '--scene' && args.shift()
+  const usage = 'film still 02 --at 1.2 | film sheet | film check | film sound 04 | film render [--scene 02]'
+  let at = 0, selected: number | undefined
+  if (command === 'still' || command === 'sound' || (command === 'render' && args.length)) {
+    const selector = command !== 'render' ? args.shift() : args.shift() === '--scene' && args.shift()
     if (!selector) throw new Error(usage)
     const index = /^\d+$/.test(selector) ? Number(selector) - 1 : project.scenes.findIndex(s => s.id === selector)
     const scene = project.scenes[index]
     if (!scene) throw new Error('없는 씬입니다. ' + selector)
-    project.scenes = [scene]
-    project.video.scenes = [project.video.scenes[index]]
+    selected = index
+    if (command === 'sound') at = index
+    if (command === 'still') {
+      project.scenes = [scene]
+      project.video.scenes = [project.video.scenes[index]]
+    }
     if (command === 'still' && args[0] === '--at') {
       args.shift()
       at = Number(args.shift()) * 1000
@@ -40,11 +45,11 @@ async function main([command, ...args]: string[]) {
     const controller = new AbortController()
     process.once('SIGTERM', () => controller.abort())
     process.once('SIGINT', () => controller.abort())
-    await renderVideo(project, join(process.cwd(), 'render.mp4'), () => {}, controller.signal)
+    await renderVideo(project, join(process.cwd(), 'render.mp4'), () => {}, controller.signal, selected)
     console.log('render.mp4')
     return 0
   }
-  if (command !== 'sheet' && command !== 'still' && command !== 'check') throw new Error(usage)
+  if (command !== 'sheet' && command !== 'still' && command !== 'check' && command !== 'sound') throw new Error(usage)
   const result = await paint(project, { command, at })
   if (Array.isArray(result)) {
     console.log(JSON.stringify(result, null, 2))
@@ -59,6 +64,7 @@ async function main([command, ...args]: string[]) {
   } finally {
     await rm(tmp, { force: true })
   }
+  if (command === 'sound') console.log(JSON.stringify(soundReport(project, at), null, 2))
   console.log(file)
   return 0
 }

@@ -77,3 +77,44 @@ test('AI가 맡기지 않은 씬도 바꾸면 결과를 쓰지 않는다', async
   expect(session.view()).toMatchObject({ reviews: {}, failure: expect.stringContaining('01-walk.json'), comments: [{ state: '대기' }] })
   expect(files()).toEqual(before)
 }, 15000)
+
+/** 앞 무음이 10ms인 짧은 WAV. */
+function wav(): Buffer {
+  const data = Buffer.alloc(48 * 20 * 2)
+  for (let i = 480; i < 960; i++) data.writeInt16LE(8000, i * 2)
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(48000, 24); head.writeUInt32LE(96000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34)
+  head.write('data', 36); head.writeUInt32LE(data.length, 40)
+  return Buffer.concat([head, data])
+}
+
+test('소리를 넣으면 파일과 목록과 씬이 함께 저장되고, 한 번 되돌리면 목록과 씬이 원본과 같다', async () => {
+  const before = files()
+  const session = await Session.open(root, { program: '', script: '' }, () => undefined)
+  const picked = await session.pickSound('타격음', wav())
+  expect(picked).toEqual({ name: '타격음', file: '타격음.wav', silence: 10 })
+  expect(files()).toEqual(before)
+  const scene = session.view().scenes[0]!
+  const info = { file: picked.file, skip: 10, source: '', license: '', checked: '' }
+  await session.edit({ sounds: { 타격음: info }, scenes: { [scene.id]: { ...scene, sounds: [{ id: 's1', sound: '타격음', at: { ms: 100 }, volume: 0 }] } } })
+  const reopened = await Session.open(root, { program: '', script: '' }, () => undefined)
+  expect(reopened.view().sounds).toEqual({ 타격음: info })
+  expect(reopened.samples.타격음).toHaveLength(960)
+  // 같은 이름을 또 고르면 앞의 파일을 덮지 않는다.
+  expect((await session.pickSound('타격음', wav())).name).toBe('타격음 2')
+  await session.undo()
+  expect(files()).toEqual(before)
+  expect(session.view().sounds).toEqual({})
+  await expect(session.edit({ sounds: { 없음: { ...info, file: '없음.wav' } } })).rejects.toThrow('소리 파일이 없습니다')
+})
+
+test('AI는 소리까지 든 사본을 받고, 소리 목록을 바꾸면 결과를 쓰지 않는다', async () => {
+  mkdirSync(join(root, 'sounds'))
+  writeFileSync(join(root, 'sounds/바람.wav'), wav())
+  writeFileSync(join(root, 'sounds/sounds.json'), JSON.stringify({ 바람: { file: '바람.wav', skip: 0, source: '', license: '', checked: '' } }))
+  fakeAgent(`fs.readFileSync('sounds/바람.wav'); fs.writeFileSync('sounds/sounds.json', '{}')\n${DONE}`)
+  const session = await sent()
+  await vi.waitFor(() => expect(session.view().run).toBeNull(), { timeout: 8000 })
+  expect(session.view()).toMatchObject({ reviews: {}, failure: expect.stringContaining('sounds/sounds.json') })
+}, 15000)

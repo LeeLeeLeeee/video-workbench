@@ -1038,7 +1038,9 @@
         224,
         98
       ],
-      "to": 300
+      "to": {
+        "marker": "hit"
+      }
     },
     {
       "id": "g1",
@@ -1055,8 +1057,13 @@
         0,
         8300
       ],
-      "from": 300,
-      "to": 420
+      "from": {
+        "marker": "hit"
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 120
+      }
     },
     {
       "id": "g2",
@@ -1073,8 +1080,14 @@
         0,
         8300
       ],
-      "from": 420,
-      "to": 540
+      "from": {
+        "marker": "hit",
+        "plus": 120
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 240
+      }
     },
     {
       "id": "g3",
@@ -1091,8 +1104,14 @@
         0,
         8300
       ],
-      "from": 540,
-      "to": 650
+      "from": {
+        "marker": "hit",
+        "plus": 240
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 350
+      }
     },
     {
       "id": "ring1b",
@@ -1177,7 +1196,10 @@
         0,
         8300
       ],
-      "from": 650,
+      "from": {
+        "marker": "hit",
+        "plus": 350
+      },
       "to": 3083
     },
     {
@@ -1391,7 +1413,9 @@
         126,
         151
       ],
-      "to": 300
+      "to": {
+        "marker": "hit"
+      }
     },
     {
       "id": "hold",
@@ -1408,8 +1432,13 @@
         0,
         8300
       ],
-      "from": 300,
-      "to": 329
+      "from": {
+        "marker": "hit"
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 29
+      }
     },
     {
       "id": "hold-2",
@@ -1426,8 +1455,14 @@
         0,
         8300
       ],
-      "from": 329,
-      "to": 360
+      "from": {
+        "marker": "hit",
+        "plus": 29
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 60
+      }
     },
     {
       "id": "hold-3",
@@ -1444,8 +1479,14 @@
         0,
         8300
       ],
-      "from": 360,
-      "to": 394
+      "from": {
+        "marker": "hit",
+        "plus": 60
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 94
+      }
     },
     {
       "id": "hold-4",
@@ -1462,8 +1503,14 @@
         0,
         8300
       ],
-      "from": 394,
-      "to": 432
+      "from": {
+        "marker": "hit",
+        "plus": 94
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 132
+      }
     },
     {
       "id": "hold-5",
@@ -1480,8 +1527,14 @@
         0,
         8300
       ],
-      "from": 432,
-      "to": 473
+      "from": {
+        "marker": "hit",
+        "plus": 132
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 173
+      }
     },
     {
       "id": "hold-6",
@@ -1498,8 +1551,14 @@
         0,
         8300
       ],
-      "from": 473,
-      "to": 518
+      "from": {
+        "marker": "hit",
+        "plus": 173
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 218
+      }
     },
     {
       "id": "hold-7",
@@ -1516,8 +1575,14 @@
         0,
         8300
       ],
-      "from": 518,
-      "to": 568
+      "from": {
+        "marker": "hit",
+        "plus": 218
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 268
+      }
     },
     {
       "id": "hold-8",
@@ -1534,8 +1599,14 @@
         0,
         8300
       ],
-      "from": 568,
-      "to": 622
+      "from": {
+        "marker": "hit",
+        "plus": 268
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 322
+      }
     },
     {
       "id": "hold-9",
@@ -1552,8 +1623,14 @@
         0,
         8300
       ],
-      "from": 622,
-      "to": 650
+      "from": {
+        "marker": "hit",
+        "plus": 322
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 350
+      }
     },
     {
       "id": "fly",
@@ -1566,8 +1643,14 @@
         198,
         152
       ],
-      "from": 650,
-      "to": 1020,
+      "from": {
+        "marker": "hit",
+        "plus": 350
+      },
+      "to": {
+        "marker": "hit",
+        "plus": 720
+      },
       "play": [
         2,
         8300
@@ -1584,7 +1667,10 @@
         96,
         151
       ],
-      "from": 1020,
+      "from": {
+        "marker": "hit",
+        "plus": 720
+      },
       "to": 1750,
       "play": [
         470,
@@ -1639,7 +1725,8 @@
       "effect": "회전",
       "item": "g1",
       "at": {
-        "ms": 299
+        "marker": "hit",
+        "plus": -1
       },
       "ms": 1,
       "turn": -60
@@ -1649,7 +1736,8 @@
       "effect": "회전",
       "item": "g2",
       "at": {
-        "ms": 299
+        "marker": "hit",
+        "plus": -1
       },
       "ms": 1,
       "turn": -60
@@ -1659,7 +1747,8 @@
       "effect": "회전",
       "item": "g3",
       "at": {
-        "ms": 299
+        "marker": "hit",
+        "plus": -1
       },
       "ms": 1,
       "turn": -60
@@ -1669,7 +1758,8 @@
       "effect": "회전",
       "item": "g4",
       "at": {
-        "ms": 649
+        "marker": "hit",
+        "plus": 349
       },
       "ms": 1,
       "turn": -60
@@ -12358,18 +12448,21 @@
       "at": {
         "ms": 0
       },
-      "ms": 300,
       "by": [
         72,
         1
-      ]
+      ],
+      "until": {
+        "marker": "hit"
+      }
     },
     {
       "id": "e921",
       "effect": "이동",
       "item": "fly",
       "at": {
-        "ms": 650
+        "marker": "hit",
+        "plus": 350
       },
       "ms": 370,
       "by": [
@@ -12382,7 +12475,8 @@
       "effect": "이동",
       "item": "stand",
       "at": {
-        "ms": 1020
+        "marker": "hit",
+        "plus": 720
       },
       "ms": 200,
       "by": [
@@ -12411,17 +12505,19 @@
       "at": {
         "ms": 0
       },
-      "ms": 300,
       "count": 5,
       "gap": 30,
-      "color": "#5fc9bf"
+      "color": "#5fc9bf",
+      "until": {
+        "marker": "hit"
+      }
     },
     {
       "id": "e925",
       "effect": "동작",
       "item": "back",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 350,
       "animation": "기준그림"
@@ -12657,7 +12753,7 @@
       "effect": "회전",
       "item": "c1",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 4500,
       "turn": 5,
@@ -12668,7 +12764,7 @@
       "effect": "회전",
       "item": "c1-2",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 4500,
       "turn": 5,
@@ -12679,7 +12775,7 @@
       "effect": "회전",
       "item": "c1-3",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 4500,
       "turn": 5,
@@ -12690,7 +12786,7 @@
       "effect": "회전",
       "item": "c2",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 4500,
       "turn": 3.5,
@@ -12701,7 +12797,7 @@
       "effect": "회전",
       "item": "c2-2",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 4500,
       "turn": 3.5,
@@ -12712,7 +12808,7 @@
       "effect": "회전",
       "item": "c2-3",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 4500,
       "turn": 3.5,
@@ -21161,7 +21257,7 @@
       "effect": "회전",
       "item": "bell",
       "at": {
-        "ms": 5152
+        "marker": "ring"
       },
       "ms": 20000,
       "turn": 4.6,
@@ -21172,7 +21268,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 5552
+        "marker": "ring",
+        "plus": 400
       },
       "ms": 100,
       "turn": 0.66
@@ -21182,7 +21279,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 5752
+        "marker": "ring",
+        "plus": 600
       },
       "ms": 100,
       "turn": 0.68
@@ -21192,7 +21290,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 5952
+        "marker": "ring",
+        "plus": 800
       },
       "ms": 100,
       "turn": 0.63
@@ -21202,7 +21301,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 6452
+        "marker": "ring",
+        "plus": 1300
       },
       "ms": 100,
       "turn": -0.53
@@ -21212,7 +21312,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 6552
+        "marker": "ring",
+        "plus": 1400
       },
       "ms": 100,
       "turn": -0.59
@@ -21222,7 +21323,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 6652
+        "marker": "ring",
+        "plus": 1500
       },
       "ms": 100,
       "turn": -0.7
@@ -21232,7 +21334,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 6752
+        "marker": "ring",
+        "plus": 1600
       },
       "ms": 100,
       "turn": -0.78
@@ -21242,7 +21345,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 6852
+        "marker": "ring",
+        "plus": 1700
       },
       "ms": 100,
       "turn": -0.79
@@ -21252,7 +21356,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 6952
+        "marker": "ring",
+        "plus": 1800
       },
       "ms": 100,
       "turn": -0.74
@@ -21262,7 +21367,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 7052
+        "marker": "ring",
+        "plus": 1900
       },
       "ms": 100,
       "turn": -0.63
@@ -21272,7 +21378,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 7152
+        "marker": "ring",
+        "plus": 2000
       },
       "ms": 100,
       "turn": -0.47
@@ -21282,7 +21389,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 7552
+        "marker": "ring",
+        "plus": 2400
       },
       "ms": 100,
       "turn": 0.46
@@ -21292,7 +21400,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 7652
+        "marker": "ring",
+        "plus": 2500
       },
       "ms": 100,
       "turn": 0.71
@@ -21302,7 +21411,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 7752
+        "marker": "ring",
+        "plus": 2600
       },
       "ms": 100,
       "turn": 0.88
@@ -21312,7 +21422,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 7852
+        "marker": "ring",
+        "plus": 2700
       },
       "ms": 100,
       "turn": 0.99
@@ -21322,7 +21433,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 7952
+        "marker": "ring",
+        "plus": 2800
       },
       "ms": 100,
       "turn": 1.04
@@ -21332,7 +21444,8 @@
       "effect": "회전",
       "item": "clapper",
       "at": {
-        "ms": 8052
+        "marker": "ring",
+        "plus": 2900
       },
       "ms": 100,
       "turn": 1.0
@@ -21358,19 +21471,21 @@
       "at": {
         "ms": 0
       },
-      "ms": 300,
       "center": [
         196,
         96
       ],
-      "zoom": 1.6
+      "zoom": 1.6,
+      "until": {
+        "marker": "hit"
+      }
     },
     {
       "id": "e1811",
       "effect": "카메라",
       "item": "",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 30,
       "center": [
@@ -21384,7 +21499,8 @@
       "effect": "카메라",
       "item": "",
       "at": {
-        "ms": 650
+        "marker": "hit",
+        "plus": 350
       },
       "ms": 600,
       "center": [
@@ -21443,7 +21559,7 @@
       "effect": "임팩트 프레임",
       "item": "",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 34,
       "colors": [
@@ -21457,7 +21573,7 @@
       "effect": "스피드 라인",
       "item": "",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 90,
       "count": 9,
@@ -21475,7 +21591,7 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 20,
       "count": 16,
@@ -21506,7 +21622,7 @@
       "effect": "색 분리",
       "item": "",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 160,
       "amount": 2,
@@ -21520,7 +21636,7 @@
       "effect": "흔들림",
       "item": "",
       "at": {
-        "ms": 300
+        "marker": "hit"
       },
       "ms": 350,
       "power": 5,
@@ -21531,7 +21647,8 @@
       "effect": "흔들림",
       "item": "",
       "at": {
-        "ms": 650
+        "marker": "hit",
+        "plus": 350
       },
       "ms": 350,
       "power": 4,
@@ -21542,7 +21659,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 1018
+        "marker": "hit",
+        "plus": 718
       },
       "ms": 15,
       "count": 10,
@@ -21574,7 +21692,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 1568
+        "marker": "land",
+        "plus": -13
       },
       "ms": 15,
       "count": 16,
@@ -21606,7 +21725,8 @@
       "effect": "흔들림",
       "item": "",
       "at": {
-        "ms": 1583
+        "marker": "land",
+        "plus": 2
       },
       "ms": 320,
       "power": 3.5,
@@ -21617,7 +21737,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 1583
+        "marker": "land",
+        "plus": 2
       },
       "ms": 20,
       "count": 5,
@@ -21648,7 +21769,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 2851
+        "marker": "roll",
+        "plus": -17
       },
       "ms": 15,
       "count": 26,
@@ -21680,7 +21802,8 @@
       "effect": "흔들림",
       "item": "",
       "at": {
-        "ms": 2860
+        "marker": "roll",
+        "plus": -8
       },
       "ms": 360,
       "power": 4,
@@ -21691,7 +21814,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 4085
+        "marker": "fall",
+        "plus": -15
       },
       "ms": 15,
       "count": 90,
@@ -21724,7 +21848,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 4085
+        "marker": "fall",
+        "plus": -15
       },
       "ms": 15,
       "count": 26,
@@ -21756,7 +21881,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 4085
+        "marker": "fall",
+        "plus": -15
       },
       "ms": 15,
       "count": 14,
@@ -21788,7 +21914,7 @@
       "effect": "흔들림",
       "item": "",
       "at": {
-        "ms": 4100
+        "marker": "fall"
       },
       "ms": 480,
       "power": 8,
@@ -21799,7 +21925,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 340
+        "marker": "hit",
+        "plus": 40
       },
       "ms": 500,
       "count": 22,
@@ -21830,7 +21957,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 4160
+        "marker": "fall",
+        "plus": 60
       },
       "ms": 500,
       "count": 46,
@@ -21861,7 +21989,8 @@
       "effect": "입자",
       "item": "",
       "at": {
-        "ms": 5212
+        "marker": "ring",
+        "plus": 60
       },
       "ms": 500,
       "count": 26,
@@ -21892,7 +22021,7 @@
       "effect": "파동",
       "item": "",
       "at": {
-        "ms": 5152
+        "marker": "ring"
       },
       "ms": 1700,
       "center": [
@@ -21911,7 +22040,8 @@
       "effect": "파동",
       "item": "",
       "at": {
-        "ms": 5502
+        "marker": "ring",
+        "plus": 350
       },
       "ms": 1700,
       "center": [
@@ -21930,7 +22060,8 @@
       "effect": "색 빼기",
       "item": "",
       "at": {
-        "ms": 4652
+        "marker": "ring",
+        "plus": -500
       },
       "ms": 560,
       "amount": 0.45,
@@ -21947,7 +22078,7 @@
       "effect": "블룸",
       "item": "",
       "at": {
-        "ms": 5152
+        "marker": "ring"
       },
       "ms": 2600,
       "amount": 0.6,
@@ -21962,7 +22093,7 @@
       "effect": "흔들림",
       "item": "",
       "at": {
-        "ms": 5152
+        "marker": "ring"
       },
       "ms": 350,
       "power": 1.6,
@@ -33190,5 +33321,102 @@
       "retreat",
       "watch"
     ]
+  ],
+  "markers": [
+    {
+      "id": "hit",
+      "name": "타격",
+      "ms": 300
+    },
+    {
+      "id": "land",
+      "name": "톱니 착지",
+      "ms": 1581,
+      "endOf": "e36"
+    },
+    {
+      "id": "roll",
+      "name": "바닥에 닿음",
+      "ms": 2868,
+      "endOf": "e114"
+    },
+    {
+      "id": "fall",
+      "name": "엎어짐",
+      "ms": 4100
+    },
+    {
+      "id": "ring",
+      "name": "종 울림",
+      "ms": 5152
+    }
+  ],
+  "sounds": [
+    {
+      "id": "s1",
+      "sound": "열쇠 타격",
+      "at": {
+        "marker": "hit"
+      },
+      "volume": -2
+    },
+    {
+      "id": "s2",
+      "sound": "쇠고리 깨짐",
+      "at": {
+        "marker": "hit",
+        "plus": 350
+      },
+      "volume": -6
+    },
+    {
+      "id": "s3",
+      "sound": "왼발",
+      "at": {
+        "marker": "hit",
+        "plus": 720
+      },
+      "volume": -14
+    },
+    {
+      "id": "s4",
+      "sound": "톱니 착지",
+      "at": {
+        "marker": "land"
+      },
+      "volume": -3
+    },
+    {
+      "id": "s5",
+      "sound": "톱니 착지",
+      "at": {
+        "marker": "roll"
+      },
+      "volume": -6
+    },
+    {
+      "id": "s6",
+      "sound": "톱니 구름",
+      "at": {
+        "marker": "roll"
+      },
+      "volume": -12
+    },
+    {
+      "id": "s7",
+      "sound": "톱니 엎어짐",
+      "at": {
+        "marker": "fall"
+      },
+      "volume": -4
+    },
+    {
+      "id": "s8",
+      "sound": "종",
+      "at": {
+        "marker": "ring"
+      },
+      "volume": -7
+    }
   ]
 }

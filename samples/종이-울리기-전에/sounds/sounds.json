@@ -1,0 +1,79 @@
+{
+  "홀 바람": {
+    "file": "홀 바람.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "기계": {
+    "file": "기계.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "왼발": {
+    "file": "왼발.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "오른발": {
+    "file": "오른발.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "돌진": {
+    "file": "돌진.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "열쇠 타격": {
+    "file": "열쇠 타격.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "쇠고리 깨짐": {
+    "file": "쇠고리 깨짐.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "톱니 착지": {
+    "file": "톱니 착지.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "톱니 구름": {
+    "file": "톱니 구름.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "톱니 엎어짐": {
+    "file": "톱니 엎어짐.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  },
+  "종": {
+    "file": "종.wav",
+    "skip": 0,
+    "source": "직접 합성 · samples/synthesize.py",
+    "license": "직접 제작",
+    "checked": "2026-12-27"
+  }
+}

@@ -1,6 +1,6 @@
 // Whole-picture effects. Runs on the small picture (one texel per scene pixel) before it is enlarged,
 // and only ever reads whole texels, so pixels stay square.
-import type { Scene } from '../shared/types'
+import type { ResolvedScene as Scene } from '../shared/types'
 import { clamp, corner, levelAt, rad, screen, type View } from './motion'
 
 const WAVES = 8, BEAMS = 6
@@ -133,14 +133,14 @@ const along = (angle = 0, amount = 0) => [Math.cos(rad(angle)) * amount, Math.si
 // Returns the picture to enlarge: the shaded one, or `picture` itself when no whole-picture effect is on.
 export function shade(picture: HTMLCanvasElement, scene: Scene, ms: number, view: View): HTMLCanvasElement {
   const on = (e: { at: { ms: number }; ms: number }) => ms >= e.at.ms && ms < e.at.ms + e.ms
-  const waves = screen(scene, '파동').filter(on).slice(-WAVES)
-  const beams = strongest(screen(scene, '빛줄기'), ms).slice(0, BEAMS)
-  const [blur] = strongest(screen(scene, '방향 블러'), ms)
-  const [split] = strongest(screen(scene, '색 분리'), ms)
-  const [bloom] = strongest(screen(scene, '블룸'), ms)
-  const vignette = strongest(screen(scene, '비네트'), ms)[0]?.amount ?? 0
-  const [gray] = strongest(screen(scene, '색 빼기'), ms)
-  const impact = screen(scene, '임팩트 프레임').find(on)
+  const waves = screen(scene, '파동', ms).filter(on).slice(-WAVES)
+  const beams = strongest(screen(scene, '빛줄기', ms), ms).slice(0, BEAMS)
+  const [blur] = strongest(screen(scene, '방향 블러', ms), ms)
+  const [split] = strongest(screen(scene, '색 분리', ms), ms)
+  const [bloom] = strongest(screen(scene, '블룸', ms), ms)
+  const vignette = strongest(screen(scene, '비네트', ms), ms)[0]?.amount ?? 0
+  const [gray] = strongest(screen(scene, '색 빼기', ms), ms)
+  const impact = screen(scene, '임팩트 프레임', ms).find(on)
   if (!waves.length && !beams.length && !blur && !split && !bloom && !vignette && !gray && !impact) return picture
 
   const { gl, at } = start()
