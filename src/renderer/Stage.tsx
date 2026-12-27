@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as Press } from 'react'
 import { drawFrame, type DrawAssets } from '../core/draw'
 import { toScene, viewAt } from '../core/motion'
 import type { Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
+import { Follow, MovePath } from './MovePath'
+import { cameraGap, movesFor, newMove, setPath, type Move } from './movement'
+import type { MenuAt } from './ui'
 import { Colors } from './Colors'
 import { Frame } from './Compare'
 import { isAsset, isText, moveItem } from './model'
@@ -14,7 +17,8 @@ const inside = (b: Box, [x, y]: Point): boolean => x >= b.x - 1 && x <= b.x + b.
 /** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
 const straight = ([ax, ay]: Point, [bx, by]: Point): Point => [Math.abs(bx - ax) < 4 ? ax : bx, Math.abs(by - ay) < 4 ? ay : by]
 
-export function Stage({ scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
+export function Stage({ path, pickPath, menu, scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
+  path?: Move; pickPath(move?: Move): void; menu(value: MenuAt): void
   scene: Scene; ms: number; transition: Transition; assets: DrawAssets; tool: Tool; selected: string; editing: string; locked: boolean
   issue?: Issue; badge?: string
   low: boolean; paletteScene?: Scene
@@ -33,6 +37,7 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
   const [line, setLine] = useState<LineItem['line'] | null>(null)
   useEffect(() => { if (canvas.current) setBoxes(drawFrame(canvas.current, scene, Math.min(ms, scene.ms - 1), assets, transition)) }, [scene, ms, assets, transition])
 
+  const gap = useMemo(() => cameraGap(scene, assets.assets), [scene, assets])
   const point = (e: { clientX: number; clientY: number }): Point => {
     const { left, top } = area.current!.getBoundingClientRect()
     return [Math.round((e.clientX - left) / SCALE), Math.round((e.clientY - top) / SCALE)]
@@ -58,6 +63,18 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
     if (editing && document.activeElement instanceof HTMLElement) document.activeElement.blur()
     setColors(false)
     const start = point(e)
+    if (path) {
+      const ghost = e.target instanceof SVGCircleElement || box && inside({ ...box, x: box.x + path.by[0] * zoom, y: box.y + path.by[1] * zoom }, start)
+      const base = ghost ? path.by : [0, 0]
+      let moved: Scene | null = null
+      follow(p => {
+        const [x, y] = straight(start, p)
+        const by: Point = [base[0] + Math.round((x - start[0]) / zoom), base[1] + Math.round((y - start[1]) / zoom)]
+        moved = by[0] || by[1] ? setPath(scene, { ...path, by }) : null
+        onChange(moved)
+      }, () => { if (moved) onMove(moved) })
+      return
+    }
     if (tool === '라인 드로잉') {
       if (locked) return
       let end = start
@@ -94,21 +111,28 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
   return <div className={`stage tool-${tool === '선택' ? 'pick' : 'mark'}`} ref={area} onPointerDown={press}
     // 누르자마자 열린 입력 칸의 초점을 브라우저가 빼앗지 않게 한다.
     onMouseDown={(e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault() }}
-    onContextMenu={(e) => { e.preventDefault(); const id = hit(point(e)); if (id && !locked) { onSelect(id); onMenu(id, e.clientX, e.clientY) } }}
-    onDoubleClick={(e) => { const id = hit(point(e)); const found = scene.items.find((i) => i.id === id); if (tool === '선택' && !locked && found && isText(found)) onEditing(id) }}>
+    onContextMenu={(e) => { e.preventDefault(); const id = hit(point(e)); if (id && !locked && !path) { onSelect(id); onMenu(id, e.clientX, e.clientY) } }}
+    onDoubleClick={(e) => { const id = hit(point(e)); const found = scene.items.find((i) => i.id === id); if (!path && tool === '선택' && !locked && found && isText(found)) onEditing(id) }}>
     <canvas ref={canvas} width={1920} height={1080} aria-label="캔버스" />
+    {gap && <p className="why gap" role="status">{gap}</p>}
+    {path && item && isAsset(item) && <MovePath scene={scene} item={item} move={path} assets={assets} save={onMove} pick={pickPath} menu={menu} />}
     {issue?.boxes.map((b) => <Frame key={b.id} box={b} tone="bad" scale={SCALE} />)}
     {issue && <p className="why" role="status">{issue.message}</p>}
     {item && isAsset(item) && item.background && !issue && !locked && tool === '선택' &&
       <b className="why" style={{ color: "var(--act)" }}>{item.asset} · 겹 {scene.items.filter(i => isAsset(i) && i.background === item.background).length}장</b>}
     {box && !editing && !(item && isAsset(item) && item.background) && <Frame box={box} tone="on" scale={SCALE} />}
     {box && badge && <b className="badge" style={{ left: Math.max(18, Math.min(942, (box.x + box.w) * SCALE + 4)), top: Math.max(18, Math.min(522, box.y * SCALE - 4)) }}>{badge}</b>}
-    {box && item && isAsset(item) && !item.background && !assets.assets[item.asset]?.portrait && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
-      style={{ left: Math.min(960 - 100, Math.max(100, (box.x + box.w / 2) * SCALE)), top: Math.max(4, box.y * SCALE - 42) }}>
+    {!path && box && item && isAsset(item) && !item.background && !assets.assets[item.asset]?.portrait && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
+      style={{ left: Math.min(730, Math.max(230, (box.x + box.w / 2) * SCALE)), top: box.y * SCALE < 42 ? Math.min(504, (box.y + box.h) * SCALE + 6) : box.y * SCALE - 42 }}>
       <button title="애니메이션" onClick={popup('애니메이션')}>{item.animation === '기준그림' ? '서기' : item.animation}</button>
       <button title="재생 속도" onClick={popup('재생 속도')}>{item.speed}배</button>
       <button title="좌우 반전" aria-label="좌우 반전" aria-pressed={item.flip} onClick={popup('좌우 반전')}>
         <svg viewBox="0 0 28 18" width="28"><path d="M14 0v18" stroke="#a7a7ad" /><path className={item.flip ? 'empty' : ''} d="M10 3v12H1z" /><path className={item.flip ? '' : 'empty'} d="M18 3v12h9z" /></svg></button>
+      <button onClick={() => {
+        const moves = movesFor(scene, item.id)
+        pickPath(moves.findLast(m => m.at.ms <= ms) ?? moves[0] ?? newMove(scene, item))
+      }}>이동</button>
+      <Follow scene={scene} item={item} save={onMove} />
     </div>}
     {box && item && isText(item) && tool === '선택' && !editing && !locked &&
       <div className="chips" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}

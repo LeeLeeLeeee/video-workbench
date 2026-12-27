@@ -124,6 +124,7 @@ export interface Comment {
   state: '대기' | '실행 중' | '검토' | '승인' | '반려'
 }
 export interface Motion {
+  strides?: number[]
   hold?: number
   src: string // PNG data URL
   width: number

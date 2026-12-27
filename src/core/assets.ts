@@ -28,6 +28,7 @@ const portrait = z.object({
   bottom: z.int().nonnegative(), facing: z.enum(['left', 'right', 'front'])
 })
 const sheet = z.object({
+  strides: z.array(z.number().min(1)).optional().catch(undefined),
   hold: z.int().nonnegative().optional().catch(undefined),
   frameCount: positive, frameWidth: positive, frameHeight: positive,
   durations: z.array(positive).optional(), loop: z.boolean().optional(),
@@ -67,6 +68,7 @@ async function readBundle(dir: string) {
     const durations = m?.durations ?? Array<number>(count).fill(100)
     motions[name] = {
       ...(m?.hold !== undefined && m.hold < count && { hold: m.hold }),
+      ...(m?.strides?.length === count && { strides: m.strides }),
       width, height, durations, loop: m?.loop ?? count > 1, src: 'data:image/png;base64,' + bytes.toString('base64'),
       foot: foot ?? (m?.anchor ? [m.anchor.x, m.anchor.y] : [Math.floor(width / 2), m?.directionGroundY ?? m?.partRig?.groundY ?? height])
     }

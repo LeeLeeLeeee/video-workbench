@@ -12,6 +12,7 @@ import { listen } from './audio'
 import { Portrait } from './PortraitPanel'
 import { caption, dialogue, placeFace, resizeAsset, splitFace } from './portrait'
 import { splitCaption } from './captionTime'
+import { movesFor, newMove, type Move } from './movement'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
 import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setLength, trimForMerge, withBackground, withItem } from './model'
@@ -74,6 +75,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   const scene = draft?.id === saved.id ? draft : saved
   const [tool, setTool] = useState<Tool>('선택')
   const [selected, setSelected] = useState('')
+  const [pathId, setPathId] = useState('')
   const [editing, setEditing] = useState('')
   const [range, setRange] = useState<[number, number] | null>(null)
   const [words, setWords] = useState('')
@@ -254,6 +256,18 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   }
   const portraits = scene.items.filter(isAsset).filter(i => assets.assets[i.asset]?.portrait)
   const selectedText = scene.items.find(i => i.id === selected)
+  const actor = !locked && tool === '선택' && selectedText && isAsset(selectedText) && !selectedText.background && !assets.assets[selectedText.asset]?.portrait ? selectedText : undefined
+  const moves = actor ? movesFor(scene, actor.id) : []
+  const path = pathId && actor && !playing ? moves.find(m => m.id === pathId) ?? (!moves.length ? newMove(scene, actor) : undefined) : undefined
+  const pickPath = (move?: Move): void => {
+    setPathId(move?.id ?? '')
+    if (move) seek(Math.min(scene.ms, Math.max(0, move.at.ms)))
+  }
+  useEffect(() => setPathId(''), [scene.id, selected, tool, locked])
+  useEffect(() => {
+    if (playing) setPathId('')
+    else if (path && path.at.ms !== ms) seek(Math.min(scene.ms, path.at.ms))
+  }, [playing, path?.at.ms])
   const captionItem = !locked && tool === '선택' && selectedText && isText(selectedText) ? selectedText : undefined
   const split = captionItem && !editing && !playing && splitCaption(scene, captionItem, ms)
   const face = portraits.find(i => i.id === selected) ?? portraits.at(-1)
@@ -374,9 +388,10 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
     if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); toggle() }
     else if (e.key === 'z' && e.metaKey) void undo()
+    else if (e.key === 'Escape' && path) pickPath()
     else if (e.key === 'Escape') { setSelected(''); setClips([]); useTool('선택') }
     else if ((e.key === 'Backspace' || e.key === 'Delete') && sounding && clips.length) deleteSounds(clips)
-    else if (locked || !selected || range) return
+    else if (locked || !selected || range || path) return
     else if (step) { e.preventDefault(); change(moveItem(scene, selected, step[0], step[1], assets.assets, ms)) }
     else if (e.key === 'Backspace' || e.key === 'Delete') { setSelected(''); change(removeItem(scene, selected)) }
   }
@@ -410,7 +425,8 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
         {face && !locked && (selected === face.id || scene.items.some(i => i.id === selected && isText(i))) &&
           <Portrait key={face.asset} scene={scene} item={face} asset={assets.assets[face.asset]} ms={ms} change={change}
             move={scene.items.some(i => isAsset(i) && i.id !== face.id && assets.assets[i.asset]?.kind === 'character') ? moveFace : undefined} />}
-        <Stage scene={scene} ms={ms} transition={view.video.scenes[index].transition} assets={assets} tool={tool} selected={selected} editing={editing} locked={locked} issue={near}
+        <Stage scene={scene} ms={path?.at.ms ?? ms} transition={path ? '컷' : view.video.scenes[index].transition}
+          path={path} pickPath={pickPath} menu={setMenu} assets={assets} tool={tool} selected={selected} editing={editing} locked={locked} issue={path ? undefined : near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
           paletteScene={playing ? undefined : scene} low={!draft && issues[index].some(i => i.kind === '묻힘' && i.items.includes(selected))}
           onSplit={split ? () => { change(split.scene); setSelected(split.id); setEditing(split.id) } : undefined}
@@ -450,7 +466,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
           <button className={range ? 'send' : 'send main'} disabled={Boolean(view.run) || outside.length > 0} onClick={() => { endComment(); setTool('선택'); void act(window.film.send(scene.id, agent)) }}>코멘트 {mine.length}건 보내기</button>
             <div className="agents" role="group" aria-label="AI 고르기">{AGENTS.map(({ id, label }) => <button key={id} aria-pressed={agent === id} className={agent === id ? 'on' : ''} onClick={() => setAgent(id)}>{label}</button>)}</div>
         </aside>}
-        <Bar words={captionItem} portraits={portraits.map(i => i.id)} onWords={setSelected} scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} tall={sounding} onSeek={seek} onToggle={toggle} onRange={setRange}
+        <Bar move={moves.length ? path : undefined} words={captionItem} portraits={portraits.map(i => i.id)} onWords={setSelected} scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} tall={sounding} onSeek={at => { pickPath(); seek(at) }} onToggle={toggle} onRange={setRange}
           onDraft={setDraft} onSave={change} onMenu={setMenu}
           onLength={(length) => { change(setLength(scene, length)); seek(Math.min(ms, length)) }} />
         <button className={sounding ? 'sounding on' : 'sounding'} aria-pressed={sounding} onClick={() => { setSounding(!sounding); setClips([]) }}>소리</button>

@@ -86,7 +86,7 @@ function styleAt(scene: Scene, id: string, ms: number): Style {
 }
 
 // Which cut an asset item shows, and where its foot stands.
-function pose(scene: Scene, item: AssetItem, ms: number, a: DrawAssets) {
+export function pose(scene: Scene, item: AssetItem, ms: number, a: DrawAssets) {
   const start = item.play?.[0] ?? item.from ?? 0
   const idle = item.play && (ms < start || ms >= item.play[1])
   const asset = a.assets[item.asset]

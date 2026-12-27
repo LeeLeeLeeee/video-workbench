@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { resolveScene } from '../shared/time'
+import { retimeMove, type Move } from './movement'
 import { captions, moveCaption, type Side } from './captionTime'
 import type { Marker, Scene, TextItem } from '../shared/types'
 import { hiddenCount, itemName, keyframes, nextId, seconds, tickStep } from './model'
@@ -19,8 +20,8 @@ export function Ticks({ from, to }: { from: number; to: number }) {
 }
 
 /** 지금 씬의 재생 바. 코멘트를 쓸 때는 구간 양끝을, 평소에는 바 끝을 끌어 씬 길이를 바꾼다. */
-export function Bar({ words, portraits, onWords, scene, ms, playing, range, locked, tall, onSeek, onToggle, onRange, onLength, onDraft, onSave, onMenu }: {
-  words?: TextItem; portraits: string[]; onWords(id: string): void
+export function Bar({ move, words, portraits, onWords, scene, ms, playing, range, locked, tall, onSeek, onToggle, onRange, onLength, onDraft, onSave, onMenu }: {
+  move?: Move; words?: TextItem; portraits: string[]; onWords(id: string): void
   scene: Scene; ms: number; playing: boolean; range: [number, number] | null; locked: boolean
   /** 소리 줄까지 마커와 플레이헤드의 선을 내린다. */
   tall: boolean
@@ -75,6 +76,27 @@ export function Bar({ words, portraits, onWords, scene, ms, playing, range, lock
     </>
   }
 
+  const moveBar = (path: Move) => {
+    const from = path.at.ms, to = from + path.ms
+    const grip = (key: Side, start: number, label: string) => {
+      let next = scene
+      return <>
+        <b className="grip caption" aria-label={label} style={{ left: at(start) }}
+          onPointerDown={dragBy(dx => {
+            setSide(key)
+            next = retimeMove(scene, path, key, start + dx * scene.ms / track.current!.getBoundingClientRect().width)
+            onDraft(next)
+          }, moved => { setSide(null); if (moved) onSave(next) })} />
+        {side === key && <p className="moving" role="status" style={{ left: `clamp(140px, ${at(start)}, calc(100% - 140px))` }}>
+          {label} {seconds(start)}초<small>{seconds(path.ms)}초 동안</small></p>}
+      </>
+    }
+    return <>
+      <span className="caption-bar on" style={{ left: at(from), right: `calc(100% - ${at(to)})` }}>이동 · {seconds(from)} – {seconds(to)}초</span>
+      {grip('from', from, '이동 시작')}{grip('to', to, '이동 끝')}
+    </>
+  }
+
   const drag = (marker: Marker) => {
     let next = scene
     return dragBy((dx) => {
@@ -120,7 +142,7 @@ export function Bar({ words, portraits, onWords, scene, ms, playing, range, lock
         <b className="grip" aria-label="구간 시작" style={{ left: at(range[0]) }} onPointerDown={dragX(track, (f) => onRange([Math.min(time(f), range[1] - 50), range[1]]))} />
         <b className="grip" aria-label="구간 끝" style={{ left: at(range[1]) }} onPointerDown={dragX(track, (f) => onRange([range[0], Math.max(time(f), range[0] + 50)]))} />
       </> : <>
-        {words && current ? captionBar(words, current) : <i className="done" style={{ width: at(ms) }} />}
+        {move ? moveBar(move) : words && current ? captionBar(words, current) : <i className="done" style={{ width: at(ms) }} />}
         {!locked && <b className="end" title="끌어서 씬 길이 바꾸기" onPointerDown={dragX(track, (f) => {
           latest.current = Math.max(500, Math.round(f * scene.ms / 50) * 50)
           setLength(latest.current)
@@ -130,7 +152,7 @@ export function Bar({ words, portraits, onWords, scene, ms, playing, range, lock
           setLength(null)
         })} />}
       </>}
-      <i className={range || words ? 'head plain' : 'head'} style={{ left: at(ms) }} />
+      <i className={range || words || move ? 'head plain' : 'head'} style={{ left: at(ms) }} />
       <Ticks from={0} to={scene.ms} />
       {moving && <i className="was" style={{ left: at(moving.ms) }} />}
       {chosen && !fixed && <Followers scene={scene} marker={chosen.id} at={at} onDraft={onDraft} onSave={onSave} onMenu={onMenu} />}

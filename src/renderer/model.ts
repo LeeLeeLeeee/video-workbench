@@ -87,7 +87,13 @@ export function withBackground(source: Scene, ms: number, next: Scene, assets: A
 export function moveItem(scene: Scene, id: string, dx: number, dy: number, assets?: Assets, ms = 0): Scene {
   const layers = layersOf(scene, id)
   const sky = layers[0]
-  if (!sky) return moveOne(scene, id, dx, dy)
+  if (!sky) {
+    // 따라가는 인물을 다시 놓아도 배경 구도가 함께 밀리지 않는다.
+    const moved = moveOne(scene, id, dx, dy)
+    if (!scene.effects.some(e => e.effect === '카메라' && e.follow === id)) return moved
+    return { ...moved, effects: moved.effects.map(e => e.effect === '카메라' && e.follow === id
+      ? { ...e, center: shift(e.center ?? [0, 0], -dx, -dy) } : e) }
+  }
   const motion = assets?.[sky.asset]?.motions[sky.animation]
   if (motion) {
     const v = viewAt(scene, ms)

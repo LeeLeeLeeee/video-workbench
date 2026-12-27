@@ -1,0 +1,73 @@
+import { useEffect, useRef } from 'react'
+import { pose, type DrawAssets } from '../core/draw'
+import { corner, shift, viewAt } from '../core/motion'
+import { resolveScene } from '../shared/time'
+import type { AssetItem, Ease, Scene } from '../shared/types'
+import { seconds } from './model'
+import { movesFor, setPath, strideDistance, toggleFollow, type Move } from './movement'
+import { keepEnds } from './timing'
+import type { MenuAt } from './ui'
+
+export function Follow({ scene, item, save }: { scene: Scene; item: AssetItem; save(scene: Scene): void }) {
+  const on = scene.effects.some(e => e.effect === '카메라' && e.follow === item.id)
+  return <button className={on ? 'on' : ''} aria-pressed={on} onClick={() => save(toggleFollow(scene, item))}>카메라가 따라가기</button>
+}
+
+export function MovePath({ scene, item, move, assets, save, pick, menu }: {
+  scene: Scene; item: AssetItem; move: Move; assets: DrawAssets
+  save(scene: Scene): void; pick(move?: Move): void; menu(value: MenuAt): void
+}) {
+  const moves = movesFor(scene, item.id)
+  const start = move.at.ms
+  const view = viewAt(scene, start)
+  const [ox, oy] = corner(view), [dx, dy] = shift(scene, item.id, start)
+  const [x, y] = [item.foot[0] + dx - ox, item.foot[1] + dy - oy]
+  const [tx, ty] = [x + move.by[0], y + move.by[1]]
+  const ghost = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const ctx = ghost.current!.getContext('2d')!
+    ctx.clearRect(0, 0, 1920, 1080)
+    const now = resolveScene(scene)
+    const actor = now.items.find(i => i.id === item.id)
+    if (!actor || !('asset' in actor) || (!move.by[0] && !move.by[1])) return
+    const end = pose(now, actor, start + move.ms - 1, assets)
+    if (!end) return
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    ctx.translate(tx * view.k, ty * view.k)
+    ctx.scale((item.flip ? -1 : 1) * item.scale * view.k, item.scale * view.k)
+    ctx.drawImage(end.cut.image, -end.motion.foot[0], -end.motion.foot[1])
+    ctx.restore()
+  }, [scene, item, move, assets, start, tx, ty, view.k])
+  const distance = strideDistance(scene, item, move, assets.assets)
+  const options: (Ease | undefined)[] = [undefined, '가속', '감속', '부드럽게']
+  const labels = (e: { currentTarget: HTMLElement }) => {
+    const { left, bottom } = e.currentTarget.getBoundingClientRect()
+    menu({ x: left, y: bottom + 4, items: options.map(ease => ({ label: ease ?? '일정하게', on: move.ease === ease,
+      act: () => save(setPath(scene, { ...move, ease })) })) })
+  }
+  return <>
+    <canvas className="draft ghost" ref={ghost} width={1920} height={1080} aria-label="도착 모습" />
+    <svg className="draft route" viewBox="0 0 1920 1080">
+      <line x1={x * view.k} y1={y * view.k} x2={tx * view.k} y2={ty * view.k} />
+      <circle cx={x * view.k} cy={y * view.k} r="9" />
+      <circle cx={tx * view.k} cy={ty * view.k} r="12" fill="var(--act)" pointerEvents="all" cursor="grab" />
+    </svg>
+    <div className="chips path" style={{ [y * view.k > 540 ? 'top' : 'bottom']: 12 }} onPointerDown={e => e.stopPropagation()}>
+      {moves.length > 1 && <button onClick={e => {
+        const { left, bottom } = e.currentTarget.getBoundingClientRect()
+        menu({ x: left, y: bottom + 4, items: moves.map((m, i) => ({ label: `이동 ${i + 1} · ${seconds(m.at.ms)}초`,
+          on: m.id === move.id, act: () => pick(m) })) })
+      }}>이동 {moves.findIndex(m => m.id === move.id) + 1} ▾</button>}
+      <span>{moves.length ? `${Math.round(Math.hypot(...move.by))}px · ${seconds(move.ms)}초` : '도착할 자리로 끌기'}
+        {distance && ` · 보폭 기준 ${distance}px`}</span>
+      {moves.length > 0 && <button onClick={labels}>{move.ease ?? '일정하게'} ▾</button>}
+      <Follow scene={scene} item={item} save={save} />
+      {moves.length > 0 && <button onClick={() => {
+        save(keepEnds({ ...scene, effects: scene.effects.filter(e => e.id !== move.id) }))
+        pick()
+      }}>이동 삭제</button>}
+      <button className="on" onClick={() => pick()}>완료</button>
+    </div>
+  </>
+}

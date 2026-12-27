@@ -239,3 +239,11 @@ textarea.typing { font-family: inherit; border: none; resize: none; user-select:
 .colors.compact h3 { margin: 0 0 4px; }
 .colors.compact div button { height: 66px; }
 .colors.compact canvas { width: 94px; height: 40px; }
+
+.ghost { opacity: .48; }
+.route { stroke: var(--fg); stroke-width: 4; filter: drop-shadow(0 1px 2px #000); }
+.route line { stroke-dasharray: 11 7; }
+.chips.path { left: 50%; }
+.path span { padding: 0 14px; line-height: 30px; white-space: nowrap; color: var(--blue); border-right: 1px solid var(--edge); }
+.why.gap { top: auto; bottom: 54px; }
+.track span.caption-bar { line-height: 18px; }
