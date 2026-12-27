@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { sceneSchema } from '../shared/schema'
-import { resolveScene } from '../shared/time'
+import { playbackScene, resolveScene } from '../shared/time'
 import type { Effect, Scene } from '../shared/types'
-import { checkTiming, screen } from './motion'
+import { checkTiming, screen, viewAt } from './motion'
 
 const hit = { marker: 'hit' }
 function example(ms = 300, stop = 260): Scene {
@@ -43,7 +43,7 @@ test('없는 마커, 잘못된 after, 이중 길이, 한 프레임 미만의 연
   expect(() => example(16)).toThrow('e4')
 })
 
-test('이동 끝은 실제로 느려진 시간과 비교하고, 중첩과 씬 밖의 시작도 알린다', () => {
+test('이동 끝은 실제로 느려진 시간과 비교하고, 중첩을 알리되 가려진 시작은 무시한다', () => {
   const s = example()
   s.markers!.push({ id: 'end', name: '도착', ms: 300, endOf: 'e4' })
   s.effects.push({ id: 'pause', effect: '히트스톱', item: '', at: { ms: 100 }, ms: 250 },
@@ -51,7 +51,7 @@ test('이동 끝은 실제로 느려진 시간과 비교하고, 중첩과 씬 �
   const errors = checkTiming(s).map(e => e.message)
   expect(errors.filter(m => m.includes('이동 끝 960ms'))).toHaveLength(2)
   expect(errors.some(m => m.includes('겹칩니다'))).toBe(true)
-  expect(errors.some(m => m.includes('씬 밖'))).toBe(true)
+  expect(errors.some(m => m.includes('씬 밖'))).toBe(false)
 })
 
 test('cut 직전까지 원래 길이를 유지하고 경계부터 사라진다', () => {
@@ -60,4 +60,13 @@ test('cut 직전까지 원래 길이를 유지하고 경계부터 사라진다',
   const scene = resolveScene(sceneSchema.parse(s))
   expect(screen(scene, '색 분리', 499)[0].ms).toBe(600)
   expect(screen(scene, '색 분리', 500)).toEqual([])
+})
+
+test('가려진 주인공의 자리를 따라가는 카메라는 줄이기 전과 같다', () => {
+  const source: Scene = { id: 'cam', title: '시험', ms: 4000, items: [
+    { id: 'hero', text: '주인공', center: [260, 90], size: 10, from: 3000 }
+  ], effects: [{ id: 'camera', item: '', effect: '카메라', follow: 'hero', at: { ms: 1000 }, ms: 1000 }] }
+  const cut = playbackScene({ ...source, ms: 2500 })
+  expect(viewAt(cut, 2000)).toEqual(viewAt(source, 2000))
+  expect(viewAt(cut, 2000).x).toBe(260)
 })

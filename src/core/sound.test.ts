@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { afterTimingEdit } from '../shared/time'
 import { soundsSchema } from '../shared/schema'
 import type { Project, Scene } from '../shared/types'
 import { checkSound, decodeWav, mixSound, sceneStart, silenceMs, soundReport } from './sound'
@@ -75,4 +76,24 @@ test('24kHz 스테레오 PCM을 48kHz 모노로 읽는다', () => {
   wav.writeInt16LE(16384, 48)
   expect([...decodeWav(wav)]).toEqual([0, .125, .25, .25])
   expect(() => decodeWav(wav.subarray(0, 49))).toThrow()
+})
+
+test('씬 끝부터 시작하는 소리는 다음 씬과 검수에서 빠진다', () => {
+  const p = fixture()
+  p.sounds!.종.license = ''
+  p.scenes[0].sounds = [{ id: 's', sound: '종', at: { ms: 1008 }, volume: 0 }]
+  p.scenes[0] = afterTimingEdit({ ...p.scenes[0], ms: 1500 }, p.scenes[0])
+  expect(mixSound(p).some(x => x !== 0)).toBe(false)
+  expect(checkSound(p)).toEqual([])
+  expect(soundReport(p, 1).clips).toEqual([])
+  p.scenes[0].ms = 1500
+  expect(mixSound(p).findIndex(x => x !== 0)).toBe(1008 * 48)
+  expect(checkSound(p)[0].message).toContain('허락')
+})
+
+test('옛 씬의 끝을 넘겨 시작하던 소리는 다음 씬에서 그대로 들리고 경고도 남는다', () => {
+  const p = fixture()
+  p.scenes[0].sounds = [{ id: 's', sound: '종', at: { ms: 1100 }, volume: 0 }]
+  expect(mixSound(p).findIndex(x => x !== 0)).toBe(1100 * 48)
+  expect(checkSound(p)[0].message).toContain('씬 밖')
 })

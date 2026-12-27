@@ -9,10 +9,10 @@ let folder: string
 let root: string
 
 /** 진짜 AI 대신 PATH 맨 앞에 두는 `claude`. 사본의 씬을 고친 뒤 이어서 `rest`를 한다. */
-function fakeAgent(rest: string): void {
+function fakeAgent(rest: string, delay = 300): void {
   writeFileSync(join(folder, 'claude'), `#!${process.execPath}
 const fs = require('fs'), file = 'scenes/02-paths.json', scene = JSON.parse(fs.readFileSync(file))
-scene.effects.find((e) => e.item === 'knight' && e.effect === '리빌').at.ms += 300
+scene.effects.find((e) => e.item === 'knight' && e.effect === '리빌').at.ms += ${delay}
 fs.writeFileSync(file, JSON.stringify(scene, null, 2))
 ${rest}
 `)
@@ -69,6 +69,24 @@ test('승인은 코멘트를 단 씬에만 적용하고, 되돌리면 원본과 
   expect(files()).toEqual(before)
 }, 15000)
 
+test('AI가 씬을 줄이면 뒤쪽 작업은 다시 열어도 남고, 삭제한 결과는 거절한다', async () => {
+  const trim = `scene.ms = 500
+fs.writeFileSync(file, JSON.stringify(scene))
+${DONE}`
+  fakeAgent('scene.effects = []\n' + trim)
+  const before = files()
+  const lost = await sent()
+  await vi.waitFor(() => expect(lost.view().run).toBeNull(), { timeout: 8000 })
+  expect(lost.view().failure).toContain('가려진 작업')
+  expect(files()).toEqual(before)
+  fakeAgent(trim, 0)
+  const session = await sent()
+  await vi.waitFor(() => expect(session.view().reviews.paths).toBeDefined(), { timeout: 8000 })
+  await session.approve('paths')
+  const reopened = await Session.open(root, { program: '/usr/bin/true', script: '' }, () => undefined)
+  expect(reopened.view().scenes[1]).toEqual({ ...JSON.parse(before['scenes/02-paths.json']!), ms: 500, fullMs: 4000 })
+}, 20000)
+
 test('AI가 맡기지 않은 씬도 바꾸면 결과를 쓰지 않는다', async () => {
   fakeAgent(`fs.appendFileSync('scenes/01-walk.json', ' ')\n${DONE}`)
   const before = files()
@@ -117,4 +135,57 @@ test('AI는 소리까지 든 사본을 받고, 소리 목록을 바꾸면 결과
   const session = await sent()
   await vi.waitFor(() => expect(session.view().run).toBeNull(), { timeout: 8000 })
   expect(session.view()).toMatchObject({ reviews: {}, failure: expect.stringContaining('sounds/sounds.json') })
+}, 15000)
+
+test.each([1500, 2000])('AI가 이미 가려진 이펙트를 지우면 %i ms에서도 거절한다', async ms => {
+  const path = join(root, 'scenes/02-paths.json')
+  const scene = JSON.parse(readFileSync(path, 'utf8'))
+  scene.ms = 1500
+  writeFileSync(path, JSON.stringify(scene))
+  const before = files()
+  fakeAgent(`scene.ms = ${ms}
+scene.effects = scene.effects.filter(e => e.at.ms < 1500)
+fs.writeFileSync(file, JSON.stringify(scene))
+${DONE}`, 0)
+  const session = await sent()
+  await vi.waitFor(() => expect(session.view().run).toBeNull(), { timeout: 8000 })
+  expect(session.view().failure).toMatch(/가려진 작업.*삭제/)
+  expect(files()).toEqual(before)
+}, 15000)
+
+test('AI가 씬 길이와 끝에 걸친 기사의 위치를 함께 바꿀 수 있다', async () => {
+  const path = join(root, 'scenes/02-paths.json')
+  const scene = JSON.parse(readFileSync(path, 'utf8'))
+  const knight = scene.items.find((i: { id: string }) => i.id === 'knight')
+  knight.play = [0, 4000]
+  writeFileSync(path, JSON.stringify(scene))
+  fakeAgent(`scene.ms = 3000
+scene.items.find(i => i.id === 'knight').foot[0] += 5
+scene.items.push({ ...scene.items.find(i => i.id === 'knight'), id: 'new', play: [500, 3000] })
+fs.writeFileSync(file, JSON.stringify(scene))
+${DONE}`, 0)
+  const session = await sent()
+  await vi.waitFor(() => expect(session.view().run).toBeNull(), { timeout: 8000 })
+  expect(session.view().failure).toBeNull()
+  expect(session.view().reviews.paths.items.at(-1)).toMatchObject({ id: 'new', play: [500, 4000] })
+  expect(session.view().reviews.paths.items).toContainEqual({ ...knight, foot: [knight.foot[0] + 5, knight.foot[1]] })
+}, 15000)
+
+test.each(['marker', 'start', 'cut', 'hidden'] as const)('AI가 끝에 걸친 효과를 옮기거나 가려진 부분을 고친다 (%s)', async edit => {
+  const path = join(root, 'scenes/02-paths.json')
+  const scene = JSON.parse(readFileSync(path, 'utf8'))
+  scene.markers = [{ id: 'ring', name: '종 울림', ms: 3000 }]
+  scene.effects.push(
+    { id: 'swing', item: 'knight', effect: '회전', at: { marker: 'ring' }, ms: 20000, turn: 4.6, swing: 8 },
+    { id: 'late', item: 'knight', effect: '회전', at: { marker: 'ring', plus: 2000 }, ms: 500, turn: 1 })
+  writeFileSync(path, JSON.stringify(scene))
+  const change = { marker: 'scene.markers[0].ms += 50', start: 'scene.effects.at(-2).at.plus = 100',
+    cut: 'scene.effects.at(-2).ms = 1000', hidden: 'scene.effects.at(-1).turn = 2' }[edit]
+  fakeAgent(change + '\nfs.writeFileSync(file, JSON.stringify(scene))\n' + DONE, 0)
+  const session = await sent()
+  await vi.waitFor(() => expect(session.view().run).toBeNull(), { timeout: 8000 })
+  if (edit === 'cut') return expect(session.view().failure).toMatch(/swing.*잘랐/)
+  if (edit === 'hidden') return expect(session.view().failure).toMatch(/late.*내용/)
+  expect(session.view().failure).toBeNull()
+  expect(session.view().reviews.paths).toBeDefined()
 }, 15000)

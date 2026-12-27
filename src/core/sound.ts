@@ -1,4 +1,4 @@
-import { resolveScene } from '../shared/time'
+import { playbackScene } from '../shared/time'
 import type { Issue, Project, Scene } from '../shared/types'
 
 const rate = 48000
@@ -67,7 +67,7 @@ function tracks(project: Project) {
     return { index, id, sound, ms, start, data, gain: 10 ** (db / 20), fade,
       stop: fade ? end : start + (data?.length ?? 0) }
   }
-  const list = scenes.flatMap((scene, i) => resolveScene(scene).sounds?.map(c =>
+  const list = scenes.flatMap((scene, i) => playbackScene(scene).sounds?.map(c =>
     track(i, c.id, c.sound, c.at.ms, c.volume)) ?? [])
   const bg = video.backgroundSound
   if (bg) list.push(track(0, '배경음', bg.sound, 0, bg.volume, bg.fade))
@@ -131,7 +131,7 @@ export function checkSound(project: Project): Issue[] {
   for (const [sound, info] of Object.entries(sounds ?? {})) {
     if (info.license.trim()) continue
     const first = plan.list.find(t => t.sound === sound)
-    warn(first?.index ?? 0, first?.ms ?? 0, first?.id ?? sound, '허락 조건이 비어 있습니다. ' + sound)
+    if (first) warn(first.index, first.ms, first.id, '허락 조건이 비어 있습니다. ' + sound)
   }
   if (!plan.list.length) return issues
   const audio = mix(plan)

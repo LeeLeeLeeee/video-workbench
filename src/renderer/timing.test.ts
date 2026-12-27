@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { resolveScene } from '../shared/time'
+import { sceneSchema } from '../shared/schema'
+import { playbackScene, resolveScene } from '../shared/time'
 import type { Effect, Scene } from '../shared/types'
-import { changedRange, changes, mergeScenes, setLength } from './model'
+import { changedRange, changes, hiddenCount, mergeScenes, setAnimation, setLength, trimForMerge } from './model'
 import { detach, linkedTo, moveMarker, moveStarts, removeMarker, unlink } from './timing'
 
 /** 타격 하나에 돌진의 끝, 히트스톱, 그 뒤의 파동, 소리가 묶인 씬. */
@@ -54,12 +55,25 @@ describe('마커', () => {
   })
 })
 
-test('길이를 줄이면 밖으로 나간 마커가 사라지고 연결은 ms로 남는다', () => {
-  const next = setLength({ ...hit, effects: hit.effects.map((e) => (e.id === 'dust' ? { ...e, at: { marker: 'late', plus: -500 } } : e)), markers: [...hit.markers!, { id: 'late', name: '끝', ms: 1400 }] }, 1000)
-  expect(next.markers!.map((m) => m.id)).toEqual(['hit'])
-  expect(effect(next, 'dust')).toMatchObject({ at: { ms: 900 }, ms: 100 })
-  expect(effect(next, 'wave')).toMatchObject({ at: { after: 'stop', plus: 120 }, ms: 320 })
-  expect(next.sounds!.map((s) => s.id)).toEqual(['s1'])
+test('줄여 저장한 뒤 다시 늘려도 동작, 마커 연결, 구간이 그대로다', () => {
+  const before: Scene = { ...hit, markers: [...hit.markers!, { id: 'late', name: '끝', ms: 1400 }],
+    items: [...hit.items, { id: 'a', asset: '톨', animation: '달리기', foot: [1, 2], flip: false, speed: 1, scale: 1, from: { marker: 'late' }, play: [1500, 2000] }],
+    effects: hit.effects.map(e => e.id === 'dust' ? { ...e, at: { marker: 'late', plus: -500 } } : e) }
+  const next = setLength(before, 1000)
+  expect(hiddenCount(next)).toBe(4)
+  const visible = playbackScene(next)
+  expect(visible.items.map(i => i.id)).toEqual(['tol', 'line'])
+  expect(visible.markers!.map(m => m.id)).toEqual(['hit'])
+  expect(effect(visible, 'dust')).toMatchObject({ at: { ms: 900 }, ms: 100 })
+  expect(effect(visible, 'wave').ms).toBe(1700)
+  expect(visible.sounds!.map(s => s.id)).toEqual(['s1'])
+  expect(setLength(JSON.parse(JSON.stringify(next)), before.ms)).toEqual(before)
+  expect(() => mergeScenes(next, hit)).toThrow('늘린 뒤')
+  const merged = mergeScenes(hit, next)
+  expect(resolveScene(merged).items.at(-1)).toMatchObject({ from: 3400, play: [3500, 4000] })
+  expect(hiddenCount(merged)).toBe(4)
+  expect(merged.fullMs).toBe(4000)
+  expect(setLength(merged, 4500).items.at(-1)).toMatchObject({ play: [3500, 4500] })
 })
 
 test('합치면 연결된 시각이 한 번만 밀리고, 앞 씬의 파동은 씬 끝에서 잘린다', () => {
@@ -88,4 +102,64 @@ test('버전 비교는 마커를 옮긴 것을 한 줄로 묶고, 따라 움직�
   // 300ms에 시작한 1.2초짜리 소리가 끝날 때까지, 더 길면 씬 끝까지 들려준다.
   expect(changedRange(hit, louder, volume, length)).toEqual([0, 1800])
   expect(changedRange(hit, louder, changes(hit, louder, () => 5000), () => 5000)).toEqual([0, 2000])
+})
+
+test('원래 끝을 지나 늘릴 때만 끝까지 움직이던 동작도 늘어난다', () => {
+  const actor = { asset: '톨', animation: '달리기', foot: [1, 2] as [number, number], flip: false, speed: 1, scale: 1 }
+  const s: Scene = { ...hit, items: [{ ...actor, id: 'run', play: [100, 2000] }, { ...actor, id: 'rest', play: [0, 900] }] }
+  const cut = setLength(s, 1000)
+  expect(setLength(cut, 1500).items).toEqual(s.items)
+  for (const source of [s, cut]) {
+    const next = setLength(source, 3000)
+    expect(next.items[0]).toMatchObject({ play: [100, 3000] })
+    expect(next.items[1]).toEqual(s.items[1])
+  }
+})
+
+test('앞 씬의 마지막 10ms에 나오는 마커 연결도 합친 뒤 같은 때에 그린다', () => {
+  const a: Scene = { ...hit, markers: [{ id: 'hit', name: '끝', ms: 1990 }], effects: [], sounds: [],
+    items: [{ ...hit.items[1], from: { marker: 'hit' }, to: undefined }] }
+  expect(resolveScene(mergeScenes(a, hit)).items[0]).toMatchObject({ from: 1990, to: 2000 })
+})
+
+test('마커를 밀어 가린 소리와 흔들림을 세고, 다시 당기면 복원한다', () => {
+  const s: Scene = { ...hit, markers: [{ id: 'hit', name: '타격', ms: 300 }], items: [], effects: [effect(hit, 'shake')],
+    sounds: [{ ...hit.sounds![0], at: { marker: 'hit', plus: 300 } }] }
+  const moved = moveMarker(s, 'hit', 1950)
+  expect(hiddenCount(moved)).toBe(2)
+  expect(playbackScene(moved).sounds).toEqual([])
+  expect(moveMarker(moved, 'hit', 300)).toEqual(s)
+})
+
+test('지우고 합치면 앞 씬의 가려진 마커와 소리가 빠지고 앞당겨 쓴 연결은 그대로다', () => {
+  const first = setLength({ ...hit, markers: [...hit.markers!, { id: 'late', name: '끝', ms: 1000 }],
+    sounds: [...hit.sounds!, { id: 's3', sound: '바람', at: { marker: 'late', plus: -900 }, volume: 0 }] }, 450)
+  const merged = sceneSchema.parse(mergeScenes(trimForMerge(first), hit))
+  expect(merged.markers?.map(m => m.ms)).toEqual([300, 750])
+  const scene = resolveScene(merged)
+  expect(scene.sounds?.map(s => s.at.ms)).toEqual([300, 100, 750, 1950])
+  expect(scene.items[1]).toMatchObject({ from: 300, to: 450 })
+  expect(effect(scene, 'stop').ms).toBe(150)
+})
+
+test('가려진 항목을 따라가는 카메라를 합쳐도 기준점만 남고 항목은 보이지 않는다', () => {
+  const first: Scene = { ...hit, markers: [], sounds: [], items: [{ ...hit.items[0], from: 3000 }],
+    effects: [{ id: 'cam', item: '', effect: '카메라', follow: 'tol', at: { ms: 0 }, ms: 500 }] }
+  const merged = sceneSchema.parse(mergeScenes(trimForMerge(first), hit))
+  expect(merged.items[0]).toMatchObject({ id: 'tol', from: 0, to: 0 })
+  expect(merged.effects[0]).toMatchObject({ follow: 'tol' })
+})
+
+test('안쪽 동작 끝에 맞춰 줄여도 원래 끝과 구별하고 새 동작은 끝까지 이어진다', () => {
+  const actor = { asset: '톨', animation: '걷기', foot: [1, 2] as [number, number], flip: false, speed: 1, scale: 1 }
+  const source: Scene = { ...hit, effects: [], markers: [], sounds: [], ms: 4000, items: [
+    { ...actor, id: 'walk', play: [1500, 3480] }, { ...actor, id: 'idle', animation: '기준그림' }
+  ] }
+  const cut = setLength(source, 3480)
+  expect(setLength(cut, 4000)).toStrictEqual(source)
+  const added = setAnimation(cut, 'idle', '뛰기')
+  expect(added.items[1]).toMatchObject({ play: [0, 4000] })
+  const longer = setLength(sceneSchema.parse(added), 5000)
+  expect(longer.items[0]).toEqual(source.items[0])
+  expect(longer.items[1]).toMatchObject({ play: [0, 5000] })
 })

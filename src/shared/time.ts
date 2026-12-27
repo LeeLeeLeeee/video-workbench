@@ -1,4 +1,4 @@
-import type { At, Effect, MarkerRef, ResolvedEffect, ResolvedScene, Scene } from './types'
+import type { At, Effect, Item, SoundClip, MarkerRef, ResolvedEffect, ResolvedScene, Scene } from './types'
 
 // Only cache the numeric output. A caller may edit the original markers between frames.
 const numeric = new WeakSet<Scene>()
@@ -40,7 +40,7 @@ export function resolveScene(scene: Scene): ResolvedScene {
     items: scene.items.map(i => {
       const from = typeof i.from === 'object' ? marker(i.from, i.id) : i.from
       const to = typeof i.to === 'object' ? marker(i.to, i.id) : i.to
-      if ((typeof i.from === 'object' || typeof i.to === 'object') && (to ?? scene.ms) - (from ?? 0) < 1000 / 60) {
+      if ((typeof i.from === 'object' || typeof i.to === 'object') && to !== undefined && to - (from ?? 0) < 1000 / 60) {
         throw new Error(i.id + '의 표시 시간이 한 프레임보다 짧습니다.')
       }
       return { ...i, from, to }
@@ -48,5 +48,48 @@ export function resolveScene(scene: Scene): ResolvedScene {
     sounds: scene.sounds?.map(c => ({ ...c, at: { ms: start(c.at, c.id) } }))
   }
   numeric.add(result)
+  return result
+}
+
+/** 재생 바와 AI 편집에 같은 규칙을 적용한다. 옛 파일에서 이미 씬 밖에 있던 소리는 계속 들린다. */
+export function afterTimingEdit(before: Scene, next: Scene): Scene {
+  const fullMs = before.fullMs ?? before.ms
+  const scene = { ...next }
+  if (next.ms < fullMs) scene.fullMs = fullMs
+  else delete scene.fullMs
+  // 줄인 끝이 안쪽 동작의 끝과 우연히 같아도 그 동작은 늘리지 않는다.
+  if (next.ms > fullMs) scene.items = next.items.map((i): Item => {
+    if (!('play' in i) || i.play?.[1] !== fullMs) return i
+    return { ...i, play: [i.play[0], next.ms] }
+  })
+  if (!next.sounds?.length) return scene
+  const old = new Map(resolveScene(before).sounds?.map(s => [s.id, s]))
+  const now = resolveScene(next).sounds!
+  scene.sounds = next.sounds.map(({ hidden, ...s }, i): SoundClip => {
+    const at = now[i].at.ms
+    if (at < next.ms) return s
+    const was = old.get(s.id)
+    if (was && !was.hidden && was.at.ms >= before.ms && was.at.ms === at) return s
+    return { ...s, hidden: true }
+  })
+  return scene
+}
+
+/** 연결은 전체 씬에서 먼저 계산한다. 끝 밖 마커를 앞당겨 시작하는 효과도 있다. */
+const playable = new WeakSet<Scene>()
+export function playbackScene(source: Scene): ResolvedScene {
+  if (playable.has(source)) return source as ResolvedScene
+  const scene = resolveScene(source)
+  const effects = scene.effects.filter(e => e.at.ms < scene.ms)
+  const followed = new Set(effects.map(e => 'follow' in e ? e.follow : undefined))
+  const result = {
+    ...scene,
+    items: scene.items.filter(i => (i.from ?? 0) < scene.ms || followed.has(i.id)),
+    effects,
+    markers: scene.markers?.filter(m => m.ms <= scene.ms),
+    sounds: scene.sounds?.filter(s => !s.hidden || s.at.ms < scene.ms)
+  }
+  numeric.add(result)
+  playable.add(result)
   return result
 }

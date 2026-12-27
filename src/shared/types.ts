@@ -3,7 +3,7 @@ export type Transition = '컷' | '페이드' | '디더 디졸브'
 export interface Marker { id: string; name: string; ms: number; endOf?: string }
 export type MarkerRef = { marker: string; plus?: number }
 export type At = { ms: number } | MarkerRef | { after: string; plus?: number }
-export interface SoundClip { id: string; sound: string; at: At; volume: number }
+export interface SoundClip { id: string; sound: string; at: At; volume: number; hidden?: true }
 export interface SoundInfo { file: string; skip: number; source: string; license: string; checked: string }
 export type SoundLibrary = Record<string, SoundInfo>
 export type SoundSamples = Record<string, Float32Array> // 48 kHz mono, before skip and gain
@@ -95,6 +95,7 @@ export interface Scene {
   id: string
   title: string
   ms: number
+  fullMs?: number
   items: Item[]
   effects: Effect[]
   markers?: Marker[]

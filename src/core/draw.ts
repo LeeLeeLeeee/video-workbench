@@ -1,5 +1,5 @@
 import { drawOrder } from '../shared/background'
-import { resolveScene } from '../shared/time'
+import { playbackScene } from '../shared/time'
 import type { ResolvedItem, Assets, Box, Issue, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
 import { checkTiming, clamp, corner, curve, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
 import { shade } from './shader'
@@ -368,7 +368,7 @@ function drawGhosts(ctx: CanvasRenderingContext2D, scene: Scene, item: AssetItem
 
 export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
   a: DrawAssets, transition: Transition = '컷'): Box[] {
-  const scene = resolveScene(source)
+  const scene = playbackScene(source)
   if (canvas.width !== 1920) canvas.width = 1920
   if (canvas.height !== 1080) canvas.height = 1080
   const ctx = ctx2d(canvas)
@@ -412,7 +412,7 @@ export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
 }
 
 export function checkScene(source: Source, a: DrawAssets): Issue[] {
-  const scene = resolveScene(source)
+  const scene = playbackScene(source)
   const issues = new Map<string, Issue>()
   const ctx = ctx2d()
   // Lines and background layers are meant to touch other things.
@@ -427,7 +427,7 @@ export function checkScene(source: Source, a: DrawAssets): Issue[] {
   }
   if (scene.background && !scene.background.startsWith('#') && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background])
   for (const i of scene.items) {
-    if ('asset' in i && !a.assets[i.asset]?.motions[i.animation]) warn('없는 에셋', i.from ?? 0, [], [i.id])
+    if ((i.from ?? 0) < scene.ms && 'asset' in i && !a.assets[i.asset]?.motions[i.animation]) warn('없는 에셋', i.from ?? 0, [], [i.id])
   }
   for (const e of scene.effects) {
     const item = scene.items.find(i => i.id === e.item)

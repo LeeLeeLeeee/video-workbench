@@ -12,7 +12,7 @@ import { Portrait } from './PortraitPanel'
 import { caption, dialogue, placeFace, splitFace } from './portrait'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
-import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, seconds, setAnimation, setLength, withBackground, withItem } from './model'
+import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, seconds, setAnimation, setLength, trimForMerge, withBackground, withItem } from './model'
 import { BACKGROUND, Sounds } from './Sounds'
 import { LINE_COLOR, Stage, type Tool } from './Stage'
 import { Strip, type Card } from './Strip'
@@ -106,7 +106,12 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   const change = (next: Scene): void => {
     if (next === saved) return setDraft(null)
     setDraft(next)
-    void save({ scenes: { [next.id]: next } })
+    void save({ scenes: { [next.id]: next } }).then(ok => {
+      if (!ok || next.ms !== saved.ms || next.markers === saved.markers) return
+      const was = hiddenWork(saved)
+      const added = [...hiddenWork(next).keys()].filter(key => !was.has(key) && !was.has(key.replace(/ 일부$/, '')))
+      if (added.length) setNotice(`마커를 옮겨 ${added.length}개가 씬 끝에 가려졌습니다. ${added.join(', ')}`)
+    })
   }
 
   // ---------- 자동 검수 ----------
@@ -165,8 +170,19 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
       } },
       // 배경은 씬에 하나라 다르면 뒤 씬의 배경이 사라진다.
       { label: '다음 씬과 합치기', off: !next || busy(row.id) || busy(next.id) || view.scenes[i].background !== next.background, act: () => {
-        const scenes = view.video.scenes.filter((s) => s.id !== next.id).map((s) => (s.id === row.id ? { ...s, transition: view.video.scenes[i + 1].transition } : s))
-        void save({ video: { ...view.video, scenes }, scenes: { [row.id]: mergeScenes(view.scenes[i], next), [next.id]: null } }).then(() => setSceneId(row.id))
+        const first = view.scenes[i]
+        const merge = (source: Scene): void => {
+          const scenes = view.video.scenes.filter((s) => s.id !== next.id).map((s) => (s.id === row.id ? { ...s, transition: view.video.scenes[i + 1].transition } : s))
+          void save({ video: { ...view.video, scenes }, scenes: { [row.id]: mergeScenes(source, next), [next.id]: null } })
+            .then(ok => { if (ok) setSceneId(row.id) })
+        }
+        const hidden = hiddenWork(first)
+        if (!hidden.size) return merge(first)
+        const length = Math.ceil(Math.max(...hidden.values()) / 50) * 50
+        setMenu({ x: Math.min(x, 1040), y, items: [
+          { label: `길이를 늘리기 · ${seconds(length)}초`, act: () => void save({ scenes: { [row.id]: setLength(first, length) } }) },
+          { label: `가려진 ${hidden.size}개를 지우고 합치기`, act: () => merge(trimForMerge(first)) }
+        ] })
       } },
       { label: '삭제', off: view.scenes.length === 1 || busy(row.id), act: () =>
         void save({ video: { ...view.video, scenes: view.video.scenes.filter((s) => s.id !== row.id) }, scenes: { [row.id]: null } }).then((ok) => { if (ok && row.id === sceneId) setSceneId(ids[i === 0 ? 1 : i - 1]) }) },

@@ -51,7 +51,8 @@ interface Shown { clip: SoundClip; scene: number; lane: number; /** 이 씬에�
 function shownIn(scenes: Scene[], index: number, library: SoundLibrary, samples: SoundSamples): Shown[] {
   const ends: number[] = []
   const base = sceneStart(scenes, index) / 48
-  return scenes.slice(0, index + 1).flatMap((scene, n) => resolveScene(scene).sounds?.map((s, i) => {
+  return scenes.slice(0, index + 1).flatMap((scene, n) => resolveScene(scene).sounds?.flatMap((s, i) => {
+    if (s.hidden && s.at.ms >= scene.ms) return []
     const from = sceneStart(scenes, n) / 48 - base + s.at.ms
     const length = Math.max(0, (samples[s.sound]?.length ?? 0) / 48 - (library[s.sound]?.skip ?? 0))
     return { clip: scene.sounds![i]!, scene: n, lane: 0, from, to: from + Math.max(length, FRAME) }

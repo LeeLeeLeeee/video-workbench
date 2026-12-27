@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { checkScene, drawFrame, prepareAssets } from '../core/draw'
-import { resolveScene } from '../shared/time'
+import { playbackScene } from '../shared/time'
 import { checkSound, mixSound, sceneStart } from '../core/sound'
 import type { Project } from '../shared/types'
 
@@ -9,7 +9,7 @@ async function run(project: Project, command: string, at: number) {
   const assets = await prepareAssets(project.assets)
   const { video } = project
   if (command === 'check') return [...project.scenes.flatMap(s => checkScene(s, assets)), ...checkSound(project)]
-  const scenes = project.scenes.map(resolveScene)
+  const scenes = project.scenes.map(playbackScene)
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   function draw(i: number, ms: number) {
@@ -77,7 +77,7 @@ function waveform(project: Project, index: number) {
     ctx.fillRect(x, 197 - Math.min(1, hi) * 135, 1, Math.min(2, hi - lo) * 135 + 1)
   }
   ctx.fillStyle = '#ffcf72'
-  const markers = [...scenes[index].markers ?? []].sort((a, b) => a.ms - b.ms)
+  const markers = [...playbackScene(scenes[index]).markers ?? []].sort((a, b) => a.ms - b.ms)
   markers.forEach((m, i) => {
     const x = width * m.ms / duration
     const y = 23 + i % 2 * 24

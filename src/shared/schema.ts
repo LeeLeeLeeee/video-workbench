@@ -62,9 +62,9 @@ const effect = z.discriminatedUnion('effect', [
 const unique = (rows: { id: string }[]) => new Set(rows.map(row => row.id)).size === rows.length
 
 const sceneShape = z.strictObject({
-  id, title: name, ms: z.int().positive(),
+  id, title: name, ms: z.int().positive(), fullMs: z.int().positive().optional(),
   markers: z.array(z.strictObject({ id, name, ms, endOf: id.optional() })).refine(unique, '마커 ID가 중복됩니다.').optional(),
-  sounds: z.array(z.strictObject({ id, sound: name, at, volume: z.number() })).refine(unique, '소리 ID가 중복됩니다.').optional(),
+  sounds: z.array(z.strictObject({ id, sound: name, at, volume: z.number(), hidden: z.literal(true).optional() })).refine(unique, '소리 ID가 중복됩니다.').optional(),
   items: z.array(item).refine(unique, '항목 ID가 중복됩니다.'),
   effects: z.array(effect).refine(unique, '이펙트 ID가 중복됩니다.'),
   allowOverlap: z.array(z.tuple([id, id])).optional(),

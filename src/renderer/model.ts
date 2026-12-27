@@ -1,9 +1,9 @@
 // 씬 값을 계산하는 함수. 화면과 파일을 모른다.
 import { drawOrder, isLayer, layersOf } from '../shared/background'
-import { resolveScene } from '../shared/time'
+import { afterTimingEdit, resolveScene } from '../shared/time'
 import { corner, shift as offsetAt, viewAt } from '../core/motion'
 import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Video } from '../shared/types'
-import { detach, keepEnds, linkedTo } from './timing'
+import { detach, FRAME, keepEnds, linkedTo } from './timing'
 
 export const BASE_POSE = '기준그림'
 export const isAsset = (item: Item): item is AssetItem => 'asset' in item
@@ -120,53 +120,77 @@ export function setAnimation(scene: Scene, id: string, animation: string): Scene
   return withItem(scene, id, (item) => {
     if (!isAsset(item)) return item
     const { play, ...rest } = item
-    return animation === BASE_POSE ? { ...rest, animation } : { ...rest, animation, play: play ?? [0, scene.ms] }
+    return animation === BASE_POSE ? { ...rest, animation } : { ...rest, animation, play: play ?? [0, scene.fullMs ?? scene.ms] }
   })
 }
 
-/** 씬이 ms에서 끝날 때 남지 않는 마커, 이펙트, 소리를 빼고, 그것에 연결된 시각은 ms로 남긴다. */
-function endAt(scene: Scene, ms: number): Scene {
-  const now = resolveScene(scene)
-  const items = new Set(now.items.filter((i) => (i.from ?? 0) < ms).map((i) => i.id))
-  const effects = new Set(now.effects.filter((e) => e.at.ms < ms && (!e.item || items.has(e.item))).map((e) => e.id))
-  const markers = new Set(scene.markers?.filter((m) => m.ms <= ms).map((m) => m.id))
-  const kept = detach(scene, (ref) => ('marker' in ref ? !markers.has(ref.marker) : 'after' in ref && !effects.has(ref.after)))
-  return keepEnds({
-    ...kept,
-    items: kept.items.filter((i) => items.has(i.id)),
-    effects: kept.effects.filter((e) => effects.has(e.id)),
-    ...(scene.markers && { markers: scene.markers.filter((m) => markers.has(m.id)) }),
-    ...(kept.sounds && { sounds: kept.sounds.filter((_, i) => now.sounds![i]!.at.ms < ms) })
-  })
-}
-
-/** 길이를 줄이면 밖으로 나간 구간을 끝에 맞춘다. */
+/** 씬의 끝은 재생 범위다. 끝을 넘긴 동작과 연결도 원래 시각대로 저장한다. */
 export function setLength(scene: Scene, ms: number): Scene {
-  const kept = endAt(scene, ms)
-  const now = resolveScene(kept)
-  const items = kept.items.map((item, i): Item => {
-    const to = now.items[i]!.to
-    const cut = to !== undefined && to > ms ? { ...item, to: ms } : item
-    if (!isAsset(cut) || !cut.play) return cut
-    const end = cut.play[1] === scene.ms ? ms : Math.min(cut.play[1], ms)
-    if (cut.play[0] < end) return { ...cut, play: [cut.play[0], end] }
-    const { play: _play, ...still } = cut
-    return still
-  })
-  const effects = kept.effects.map((e, i) => shorten(e, now.effects[i]!, ms))
-  return { ...kept, ms, items, effects }
+  return afterTimingEdit(scene, { ...scene, ms })
 }
 
-/** 끝이 ms를 넘으면 거기까지로 줄인다. */
-function shorten(e: Effect, now: { at: { ms: number }; ms: number }, ms: number): Effect {
-  if (now.at.ms + now.ms <= ms) return e
-  const { until: _until, ...rest } = e
-  return { ...rest, ms: ms - now.at.ms } as Effect
+/** 값은 가려진 작업이 전부 보이는 최소 길이다. */
+export function hiddenWork(source: Scene): Map<string, number> {
+  const { items, effects, markers, sounds, ms } = resolveScene(source)
+  const hidden = new Map<string, number>()
+  const add = (name: string, start: number, end: number): void => {
+    if (start >= ms) hidden.set(name, Math.max(start + FRAME, end))
+    else if (end > ms) hidden.set(name + ' 일부', end)
+  }
+  for (const i of items) add('항목 ' + i.id, i.from ?? 0, Math.max(i.to ?? 0, 'play' in i ? i.play?.[1] ?? 0 : 0))
+  for (const e of effects) add('이펙트 ' + e.id, e.at.ms, Math.min(e.at.ms + e.ms, 'cut' in e ? e.cut ?? Infinity : Infinity))
+  for (const m of markers ?? []) if (m.ms > ms) hidden.set('마커 ' + m.id, m.ms)
+  for (const s of sounds ?? []) if (s.hidden) add('소리 ' + s.id, s.at.ms, 0)
+  return hidden
+}
+
+export const hiddenCount = (scene: Scene): number => hiddenWork(scene).size
+
+/** 지우고 합치기를 고른 경우만 실행한다. 지울 마커를 앞당겨 쓰던 연결은 원래 시각에 고정한다. */
+export function trimForMerge(source: Scene): Scene {
+  const now = resolveScene(source)
+  const { ms } = now
+  const markers = source.markers?.filter(m => m.ms <= ms)
+  const ends = new Set(now.effects.filter(e => e.at.ms + e.ms <= ms).map(e => e.id))
+  const scene = detach(source, r => 'marker' in r ? !markers?.some(m => m.id === r.marker) : 'after' in r && !ends.has(r.after))
+  const targets = new Set<string>()
+  for (const e of now.effects) {
+    if (e.at.ms >= ms) continue
+    if ('follow' in e && e.follow) targets.add(e.follow)
+    if ('behind' in e && e.behind) targets.add(e.behind)
+  }
+  const items = scene.items.flatMap((item, n): Item[] => {
+    const { from, to } = now.items[n]
+    // 앞 씬의 카메라와 그리기 순서에 필요한 기준점은 화면에 나오지 않게 남긴다.
+    if ((from ?? 0) >= ms && !targets.has(item.id)) return []
+    if ((from ?? 0) >= ms) return [{ ...item, from: 0, to: 0, ...(isAsset(item) && { play: undefined }) }]
+    const i = (to ?? 0) > ms ? { ...item, to: ms } : item
+    if (!isAsset(i) || !i.play || i.play[1] <= ms) return [i]
+    return [{ ...i, play: i.play[0] < ms ? [i.play[0], ms] : undefined }]
+  })
+  const ids = new Set(items.map(i => i.id))
+  const effects = scene.effects.flatMap((e, n): Effect[] => {
+    const start = now.effects[n].at.ms
+    if (start >= ms || (e.item && !ids.has(e.item))) return []
+    // 다른 효과는 길이를 바꾸면 앞부분의 모양도 바뀐다. 화면 효과는 mergeScenes에서 cut으로 자른다.
+    if (ends.has(e.id) || (e.effect !== '히트스톱' && e.effect !== '슬로 모션')) return [e]
+    return [{ ...e, until: undefined, ms: ms - start }]
+  })
+  return keepEnds({ ...scene, items, effects, markers, sounds: scene.sounds?.filter(s => !s.hidden),
+    allowOverlap: scene.allowOverlap?.filter(([a, b]) => ids.has(a) && ids.has(b)) })
+}
+
+/** 앞 씬에서 가린 작업이 뒤 씬에 나타나거나 합칠 때 없어지는 경우만 막는다. */
+export function mergeConflict(source: Scene): boolean {
+  const { items, effects, markers, sounds, ms } = resolveScene(source)
+  return items.some(i => (i.from ?? 0) >= ms || (i.to ?? 0) > ms)
+    || effects.some(e => e.at.ms >= ms || ((e.effect === '히트스톱' || e.effect === '슬로 모션') && e.at.ms + e.ms > ms))
+    || !!markers?.some(m => m.ms > ms) || !!sounds?.some(s => s.hidden && s.at.ms >= ms)
 }
 
 /** 뒤 씬의 항목, 이펙트, 마커, 소리를 앞 씬이 끝난 시각으로 옮겨 붙인다. */
-export function mergeScenes(first: Scene, b: Scene): Scene {
-  const a = endAt(first, first.ms)
+export function mergeScenes(a: Scene, b: Scene): Scene {
+  if (mergeConflict(a)) throw new Error('앞 씬의 가려진 부분까지 길이를 늘린 뒤 합쳐 주세요.')
   const names = (used: { id: string }[] = [], added: { id: string }[] = []): Map<string, string> => {
     const ids = new Set(used.map((u) => u.id))
     return new Map(added.map(({ id }) => {
@@ -184,19 +208,22 @@ export function mergeScenes(first: Scene, b: Scene): Scene {
   // 마커가 통째로 옮겨지므로 마커나 히트스톱에 연결된 시각은 이름만 바꾼다.
   const at = (t: At): At => ('ms' in t ? { ms: t.ms + a.ms } : 'marker' in t ? ref(t) : { ...t, after: effectIds.get(t.after)! })
   const nowA = resolveScene(a)
-  const nowB = resolveScene(b)
   const items = [
-    ...a.items.map((i, n): Item => ({ ...i, to: typeof i.to === 'object' && nowA.items[n]!.to! <= a.ms ? i.to : Math.min(nowA.items[n]!.to ?? a.ms, a.ms) })),
-    ...b.items.map((i, n): Item => ({
+    ...a.items.map((i, n): Item => {
+      // 끝에 한 프레임도 안 남은 시작은 마커 대신 같은 절대 시각으로 고정한다.
+      const from = nowA.items[n].from ?? 0
+      if (typeof i.from === 'object' && a.ms - from < FRAME) return { ...i, from, to: a.ms }
+      return { ...i, to: i.to ?? a.ms }
+    }),
+    ...b.items.map((i): Item => ({
       ...i, id: itemIds.get(i.id)!, ...(isAsset(i) && i.background && { background: itemIds.get(i.background) }), from: typeof i.from === 'object' ? ref(i.from) : (i.from ?? 0) + a.ms,
-      to: typeof i.to === 'object' && nowB.items[n]!.to! <= b.ms ? ref(i.to) : Math.min(nowB.items[n]!.to ?? b.ms, b.ms) + a.ms,
+      to: typeof i.to === 'object' ? ref(i.to) : i.to === undefined ? undefined : i.to + a.ms,
       ...(isAsset(i) && i.play && { play: [i.play[0] + a.ms, i.play[1] + a.ms] as [number, number] })
     }))
   ]
-  // 앞 씬의 화면 이펙트가 뒤 씬까지 이어지지 않게 한다. 히트스톱과 슬로 모션은 줄이고, 나머지는 모양이 바뀌지 않게 끝에서 자른다.
+  // 앞 씬의 화면 이펙트가 뒤 씬까지 이어지지 않게 한다. 모양이 바뀌지 않게 끝에서 자른다.
   const ended = a.effects.map((e, n): Effect => {
-    if (e.item !== '' || e.effect === '카메라') return e
-    if (e.effect === '히트스톱' || e.effect === '슬로 모션') return shorten(e, nowA.effects[n]!, a.ms)
+    if (e.item !== '' || e.effect === '카메라' || e.effect === '히트스톱' || e.effect === '슬로 모션') return e
     const { at: from, ms } = nowA.effects[n]!
     return from.ms + ms + (e.effect === '입자' ? e.life : 0) > a.ms ? { ...e, cut: Math.min((e as ScreenEffect).cut ?? a.ms, a.ms) } as Effect : e
   })
@@ -212,7 +239,8 @@ export function mergeScenes(first: Scene, b: Scene): Scene {
   const markers = [...a.markers ?? [], ...(b.markers ?? []).map((m): Marker => ({ ...m, id: markerIds.get(m.id)!, ms: m.ms + a.ms, ...(m.endOf && { endOf: effectIds.get(m.endOf)! }) }))]
   const sounds = [...a.sounds ?? [], ...(b.sounds ?? []).map((s): SoundClip => ({ ...s, id: soundIds.get(s.id)!, at: at(s.at) }))]
   const allowOverlap = [...a.allowOverlap ?? [], ...(b.allowOverlap ?? []).map(([x, y]): [string, string] => [itemIds.get(x) ?? x, itemIds.get(y) ?? y])]
-  return { ...a, ms: a.ms + b.ms, items, effects, ...(markers.length > 0 && { markers }), ...(sounds.length > 0 && { sounds }), ...(allowOverlap.length > 0 && { allowOverlap }) }
+  const { fullMs, ...first } = a
+  return { ...first, ms: a.ms + b.ms, ...(b.fullMs && { fullMs: a.ms + b.fullMs }), items, effects, ...(markers.length > 0 && { markers }), ...(sounds.length > 0 && { sounds }), ...(allowOverlap.length > 0 && { allowOverlap }) }
 }
 
 export function moveScene(video: Video, from: number, to: number): Video {
@@ -234,12 +262,12 @@ export function commentRange(source: Scene, id: string, ms: number): [number, nu
   const scene = resolveScene(source)
   const group = layersOf(scene, id)[0]
   const layer = group && scene.items.find(i => i.id === group.id)
-  if (layer) return [layer.from ?? 0, layer.to ?? scene.ms]
+  if (layer && (layer.from ?? 0) < scene.ms) return [layer.from ?? 0, Math.min(layer.to ?? scene.ms, scene.ms)]
   const gap = ([a, b]: [number, number]): number => Math.max(a - ms, ms - b, 0)
   const spans = scene.effects.filter((e) => e.item === id).map((e): [number, number] => [e.at.ms, Math.min(e.at.ms + e.ms, scene.ms)])
   const item = source.items.find((i) => i.id === id)
   if (item && isAsset(item) && item.play) spans.push([item.play[0], Math.min(item.play[1], scene.ms)])
-  return spans.sort((a, b) => gap(a) - gap(b) || (a[1] - a[0]) - (b[1] - b[0]))[0] ?? [0, scene.ms]
+  return spans.filter(([a, b]) => a < b).sort((a, b) => gap(a) - gap(b) || (a[1] - a[0]) - (b[1] - b[0]))[0] ?? [0, scene.ms]
 }
 
 export interface Change {
@@ -327,7 +355,8 @@ export function changedRange(before: Scene, after: Scene, list: Change[], length
   const now = timed(after, length).all
   const moved = timed(before, length).all.flatMap((a) => { const b = now.find((e) => e.id === a.id); return b && !same(span(a), span(b)) ? [span(a)!, span(b)!] : [] })
   const spans = [...moved, ...list.flatMap((c) => [c.before, c.after]).filter((s) => s !== undefined)]
-  return [Math.max(0, Math.min(...spans.map((s) => s[0])) - 300), Math.min(end, Math.max(...spans.map((s) => s[1])) + 300)]
+  const start = Math.max(0, Math.min(...spans.map((s) => s[0])) - 300)
+  return start >= end ? [0, end] : [start, Math.min(end, Math.max(...spans.map((s) => s[1])) + 300)]
 }
 
 export function tickStep(length: number): number {

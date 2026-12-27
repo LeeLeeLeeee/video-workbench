@@ -90,7 +90,8 @@ aside small { color: var(--dim); text-align: center; }
 .done { background: var(--act); }
 .head { top: 5px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--act); }
 .head.plain { background: var(--fg); pointer-events: none; }
-.end { right: -5px; top: 3px; width: 8px; height: 18px; border-radius: 3px; background: #77777d; cursor: ew-resize; }
+.hidden-count { position: absolute; right: 0; top: -21px; color: var(--blue); font-size: 13px; font-weight: 600; }
+.end { z-index: 1; right: -5px; top: 3px; width: 8px; height: 18px; border-radius: 3px; background: #77777d; cursor: ew-resize; }
 .range { top: 4px; height: 16px; border: 1px solid var(--act); background: linear-gradient(var(--act), var(--act)) center / 100% 4px no-repeat var(--sel); }
 .grip { top: 1px; width: 8px; height: 22px; margin-left: -4px; border-radius: 3px; background: var(--act); border: 1px solid var(--black); cursor: ew-resize; }
 .tick { position: absolute; top: 18px; padding-top: 7px; transform: translateX(-50%); font-size: 13px; color: var(--dim); pointer-events: none; white-space: nowrap; }

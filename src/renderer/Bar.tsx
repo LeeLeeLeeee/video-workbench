@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { resolveScene } from '../shared/time'
 import type { Marker, Scene } from '../shared/types'
-import { itemName, keyframes, nextId, seconds, tickStep } from './model'
+import { hiddenCount, itemName, keyframes, nextId, seconds, tickStep } from './model'
 import { linkedTo, moveMarker, moveStarts, removeMarker, unlink, unlinkMarker } from './timing'
 import { dragBy, dragX, Play, type MenuAt } from './ui'
 
@@ -38,6 +38,7 @@ export function Bar({ scene, ms, playing, range, locked, tall, onSeek, onToggle,
   const after = frames.find((t) => t > ms + 1) ?? scene.ms
   const time = (fraction: number): number => Math.round(Math.min(1, Math.max(0, fraction)) * scene.ms / 10) * 10
   const markers = scene.markers ?? []
+  const hidden = hiddenCount(scene)
   const fixed = locked || range !== null
 
   const drag = (marker: Marker) => {
@@ -74,7 +75,7 @@ export function Bar({ scene, ms, playing, range, locked, tall, onSeek, onToggle,
       { label: '삭제', act: () => onSave(removeMarker(scene, marker.id)) }
     ] })
   }
-  const chosen = markers.find((m) => m.id === picked)
+  const chosen = markers.find((m) => m.id === picked && m.ms <= scene.ms)
   return <div className={tall ? 'bar tall' : 'bar'}>
     <Play playing={playing} onClick={onToggle} />
     <span className="time">{seconds(length ?? ms)}</span>
@@ -99,7 +100,7 @@ export function Bar({ scene, ms, playing, range, locked, tall, onSeek, onToggle,
       <Ticks from={0} to={scene.ms} />
       {moving && <i className="was" style={{ left: at(moving.ms) }} />}
       {chosen && !fixed && <Followers scene={scene} marker={chosen.id} at={at} onDraft={onDraft} onSave={onSave} onMenu={onMenu} />}
-      {markers.map((m) => <div key={m.id} className={m.id === picked ? 'marker on' : 'marker'} style={{ left: at(m.ms) }}>
+      {markers.filter(m => m.ms <= scene.ms).map((m) => <div key={m.id} className={m.id === picked ? 'marker on' : 'marker'} style={{ left: at(m.ms) }}>
         {naming === m.id ? <input autoFocus aria-label="마커 이름" defaultValue={m.name} onFocus={(e) => e.currentTarget.select()} onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
@@ -114,6 +115,7 @@ export function Bar({ scene, ms, playing, range, locked, tall, onSeek, onToggle,
         <button className="add" title="지금 시각에 마커 놓기" style={{ left: at(ms) }} onPointerDown={(e) => e.stopPropagation()} onClick={add}>+ 마커</button>}
       {moving && chosen && <Moving scene={scene} from={moving} to={chosen} left={at(chosen.ms)} />}
     </div>
+    {hidden > 0 && <span className="hidden-count" title="일부만 가려진 작업도 포함합니다. 끝을 오른쪽으로 끌면 다시 나타납니다.">가려짐 {hidden}개</span>}
     <button className="key" aria-label="이전 키프레임" title="이전 키프레임" onClick={() => onSeek(before)}><svg viewBox="0 0 34 16" width="34"><path d="M12 2v12L3 8z" /><path className="mark" d="M24 1l7 7-7 7-7-7z" /></svg></button>
     <button className="key" aria-label="다음 키프레임" title="다음 키프레임" onClick={() => onSeek(after)}><svg viewBox="0 0 34 16" width="34"><path className="mark" d="M10 1l7 7-7 7-7-7z" /><path d="M22 2v12l9-6z" /></svg></button>
   </div>
@@ -135,7 +137,7 @@ function Followers({ scene, marker, at, onDraft, onSave, onMenu }: {
     ...now.effects.filter((e, i) => linked.effects.includes(e.id) && !('ms' in scene.effects[i]!.at)).map((e) => ({ kind: 'effects' as const, id: e.id, ms: e.at.ms, name: e.item ? `${itemName(scene, e.item)} ${e.effect}` : e.effect })),
     ...(now.sounds ?? []).filter((s) => linked.sounds.includes(s.id)).map((s) => ({ kind: 'sounds' as const, id: s.id, ms: s.at.ms, name: `소리 ${s.sound}` }))
   ]
-  return <>{[...new Set(rows.map((r) => r.ms))].map((ms) => {
+  return <>{[...new Set(rows.filter(r => r.ms < scene.ms).map((r) => r.ms))].map((ms) => {
     const group = rows.filter((r) => r.ms === ms)
     const ids = { effects: group.filter((r) => r.kind === 'effects').map((r) => r.id), sounds: group.filter((r) => r.kind === 'sounds').map((r) => r.id) }
     let next = scene

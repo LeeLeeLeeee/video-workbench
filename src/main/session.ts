@@ -1,5 +1,6 @@
 // 연 프로젝트 하나의 상태. 저장, 되돌리기, AI 실행, 승인을 맡는다. Electron을 쓰지 않는다.
 import { isDeepStrictEqual } from 'node:util'
+import { afterTimingEdit, resolveScene } from '../shared/time'
 import { isLayer, layersOf } from '../shared/background'
 import { randomUUID } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -373,8 +374,18 @@ export class Session {
     if (!parsed.success) throw new Error(`AI가 만든 씬을 읽을 수 없습니다: ${parsed.error.issues[0]?.message ?? ''}`)
     if (parsed.data.id !== record.scene) throw new Error('AI가 씬 ID를 바꿔 결과를 쓰지 않습니다.')
     const original = this.project.scenes.find(s => s.id === record.scene)
-    if (original) checkBackgroundEdit(original, parsed.data)
-    return data as Scene
+    if (!original) return data as Scene
+    checkBackgroundEdit(original, parsed.data)
+    checkTrim(original, parsed.data)
+    const scene = afterTimingEdit(original, data as Scene)
+    if (!scene.fullMs) return scene
+    // AI가 줄인 씬에 새로 붙인 재생도 앱의 동작 선택과 같은 끝을 쓴다.
+    const playing = new Set(original.items.filter(i => 'play' in i && i.play).map(i => i.id))
+    for (const item of scene.items) {
+      if (!('play' in item) || item.play?.[1] !== scene.ms || playing.has(item.id)) continue
+      item.play = [item.play[0], scene.fullMs]
+    }
+    return scene
   }
 
   /** 지난번에 비교하지 않은 결과는 이어서 보고, 앱이 꺼져 끊긴 실행의 코멘트는 대기로 돌린다. */
@@ -402,6 +413,37 @@ async function jsonHashes(root: string): Promise<Record<string, string>> {
   const scenes = (await readdir(join(root, 'scenes'))).map((name) => `scenes/${name}`)
   const files = [...scenes, 'video.json', 'script.json', 'comments.json', SOUNDS].filter((file) => existsSync(join(root, file)))
   return Object.fromEntries(await Promise.all(files.map(async (file) => [file, (await readFile(join(root, file))).toString('base64')])))
+}
+
+/** 마커를 따라간 시각은 달라질 수 있다. 가려진 작업의 원본과 끝에 걸친 작업의 뒷부분을 보호한다. */
+function checkTrim(before: Scene, after: Scene): void {
+  const end = Math.min(before.ms, after.ms)
+  const was = resolveScene(before), now = resolveScene(after)
+  function keep<T extends { id: string }, R>(kind: string, rows: T[], next: T[], oldTimes: R[], newTimes: R[],
+    bounds: (r: R) => [number, number], tail?: (row: T) => unknown) {
+    const byId = new Map(next.map((r, i) => [r.id, i]))
+    rows.forEach((row, i) => {
+      const range = bounds(oldTimes[i])
+      const hidden = range[0] >= end
+      if (!hidden && range[1] <= end) return
+      const j = byId.get(row.id)
+      const what = '가려진 작업(' + kind + ' ' + row.id + ')'
+      if (j === undefined) throw new Error('AI가 ' + what + '을 삭제했습니다.')
+      if (hidden && !isDeepStrictEqual(row, next[j])) throw new Error('AI가 ' + what + '의 내용을 바꿨습니다.')
+      if (!hidden && tail && bounds(newTimes[j])[1] <= end && !isDeepStrictEqual(tail(row), tail(next[j])))
+        throw new Error('AI가 ' + what + '의 뒷부분을 잘랐습니다.')
+    })
+  }
+  keep('항목', before.items, after.items, was.items, now.items,
+    i => [i.from ?? 0, Math.max(i.to ?? 0, 'play' in i ? i.play?.[1] ?? 0 : 0)],
+    i => [i.to, 'play' in i && i.play?.[1]])
+  keep('이펙트', before.effects, after.effects, was.effects, now.effects,
+    e => [e.at.ms, Math.min(e.at.ms + e.ms, 'cut' in e ? e.cut ?? Infinity : Infinity)],
+    e => [e.ms, e.until, 'cut' in e && e.cut])
+  keep('마커', before.markers ?? [], after.markers ?? [], was.markers ?? [], now.markers ?? [],
+    m => [m.ms - 1, m.ms])
+  keep('소리', before.sounds ?? [], after.sounds ?? [], was.sounds ?? [], now.sounds ?? [],
+    s => [s.at.ms, s.at.ms])
 }
 
 export function checkBackgroundEdit(before: Scene, after: Scene): void {
@@ -437,6 +479,7 @@ export function promptFor(project: Project, sceneId: string, file: string, comme
       const list = layersOf(scene, key).map(i => i.id + '(' + i.animation + ')').join(', ')
       return `배경 묶음 ${key}의 겹은 ${list}입니다. 함께 움직이므로 모든 겹의 foot을 같은 거리만큼 옮기고 from, to도 맞춥니다. 겹을 빼거나 순서, background, depth, tile 등 묶음 값을 바꾸지 않습니다.`
     }),
+    `씬 길이는 씬의 ms만 바꿉니다. 끝을 넘는 항목과 마커, 동작, 이펙트, 소리도 지우거나 줄이지 않습니다.`,
     `코멘트가 말한 것만 바꾸고 나머지 값, 항목 순서, ID는 그대로 둡니다. 동작의 빠르기는 speed만 바꿉니다.`,
     ...(markers ? [`이 씬의 마커: ${markers}. at이나 until에 marker가 있으면 그 마커에, after가 있으면 그 히트스톱이나 슬로 모션의 끝에 연결된 시각입니다.`,
       `「타격을 늦게」처럼 마커가 가리키는 순간을 옮기라는 말이면 markers에서 그 마커의 ms만 바꿉니다. 연결된 이펙트와 소리는 저절로 따라오니 따로 고치지 않습니다.`] : []),

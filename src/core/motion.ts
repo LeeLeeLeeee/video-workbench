@@ -1,4 +1,4 @@
-import { resolveScene } from '../shared/time'
+import { playbackScene, resolveScene } from '../shared/time'
 // Where things are at a given time. Pure numbers, no canvas. The same scene and time always give the same answer.
 import type { Ease, Issue, ResolvedEffect as Effect, Item, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect } from '../shared/types'
 
@@ -40,7 +40,7 @@ export function elapsed(source: Source, from: number, ms: number) {
   return sum
 }
 
-export function checkTiming(source: Source, scene = resolveScene(source)): Issue[] {
+export function checkTiming(source: Source, scene = playbackScene(source)): Issue[] {
   const issues: Issue[] = []
   function warn(id: string, ms: number, message: string) {
     issues.push({ scene: scene.id, ms, kind: '시각', items: [id], boxes: [], message: id + ' · ' + message })
@@ -64,14 +64,16 @@ export function checkTiming(source: Source, scene = resolveScene(source)): Issue
     warn(e.id, expected, marker + ' 기준 ' + expected + 'ms와 이동 끝 ' + hi + 'ms가 다릅니다.')
   }
   for (const m of scene.markers ?? []) {
-    if (m.ms > scene.ms) warn(m.id, m.ms, '씬 밖에 있는 마커입니다.')
-    if (m.endOf) checkEnd(scene.effects.find(e => e.id === m.endOf)!, m.ms, m.name)
+    if (!m.endOf) continue
+    const movement = scene.effects.find(e => e.id === m.endOf)
+    if (movement) checkEnd(movement, m.ms, m.name)
   }
-  scene.effects.forEach((e, i) => {
-    if (e.at.ms < 0 || e.at.ms >= scene.ms) warn(e.id, e.at.ms, '씬 밖에서 시작합니다.')
-    const until = source.effects[i].until
-    if (e.effect === '이동' && until) checkEnd(e, e.at.ms + e.ms, until.marker)
-  })
+  const ends = new Map(source.effects.map(e => [e.id, e.until]))
+  for (const e of scene.effects) {
+    if (e.at.ms < 0) warn(e.id, e.at.ms, '씬 밖에서 시작합니다.')
+    const until = ends.get(e.id)
+    if (e.effect === '이동' && until && e.at.ms + e.ms <= scene.ms) checkEnd(e, e.at.ms + e.ms, until.marker)
+  }
   return issues
 }
 

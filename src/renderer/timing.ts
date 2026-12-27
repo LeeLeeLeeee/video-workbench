@@ -1,5 +1,5 @@
 // 마커와 연결된 시각을 고치는 함수. 화면과 파일을 모른다.
-import { resolveScene } from '../shared/time'
+import { afterTimingEdit, resolveScene } from '../shared/time'
 import type { At, Effect, Item, Marker, MarkerRef, Scene, SoundClip } from '../shared/types'
 
 /** 60fps 한 프레임보다 짧지 않은 가장 작은 정수. */
@@ -60,17 +60,19 @@ function reach(from: number, to: number, make: (value: number) => Scene): Scene 
 export function moveMarker(scene: Scene, id: string, ms: number): Scene {
   const marker = scene.markers?.find((m) => m.id === id)
   if (!marker) return scene
-  return reach(marker.ms, Math.round(Math.min(scene.ms, Math.max(0, ms))), (value) =>
+  const next = reach(marker.ms, Math.round(Math.min(scene.ms, Math.max(0, ms))), (value) =>
     ({ ...scene, markers: scene.markers?.map((m) => (m.id === id ? { ...m, ms: value } : m)) }))
+  return afterTimingEdit(scene, next)
 }
 
 /** 시작 시각을 옮긴다. 연결은 남고 plus만 바뀐다. */
 export function moveStarts(scene: Scene, ids: Pick<Linked, 'effects' | 'sounds'>, by: number): Scene {
-  return reach(0, Math.round(by), (value) => ({
+  const next = reach(0, Math.round(by), (value) => ({
     ...scene,
     effects: scene.effects.map((e): Effect => (ids.effects.includes(e.id) ? { ...e, at: shiftAt(e.at, value) } : e)),
     ...(scene.sounds && { sounds: scene.sounds.map((s) => (ids.sounds.includes(s.id) ? { ...s, at: shiftAt(s.at, value) } : s)) })
   }))
+  return afterTimingEdit(scene, next)
 }
 
 /** `lost`인 연결을 푼다. 지금 시각이 ms로 남아 화면과 소리는 그대로다. */

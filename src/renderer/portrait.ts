@@ -23,7 +23,7 @@ export function dialogue(scene: Scene, ms: number) {
     return marker
   }
   const start = markers.findLast(m => m.ms <= at) ?? create(Math.max(0, at), '대사')
-  const end = markers.find(m => m.ms > at) ?? create(scene.ms, '끝')
+  const end = markers.find(m => m.ms > at && m.ms <= scene.ms) ?? create(scene.ms, '끝')
   if (end.ms - start.ms < FRAME) return
   return { markers, from: { marker: start.id }, to: { marker: end.id } }
 }
