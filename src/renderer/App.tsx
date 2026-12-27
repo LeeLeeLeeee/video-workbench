@@ -7,6 +7,8 @@ import { replacementProblems } from '../shared/replacement'
 import { resolveScene } from '../shared/time'
 import type { Asset, BundleInfo, Comment, Issue, Item, Point, Project, Scene, SoundSamples, Transition } from '../shared/types'
 import { listen } from './audio'
+import { Portrait } from './PortraitPanel'
+import { caption, dialogue, placeFace, splitFace } from './portrait'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
 import { BASE_POSE, commentRange, isAsset, isText, itemName, mergeScenes, moveItem, moveScene, nextId, removeItem, reorderItem, seconds, setAnimation, setLength, withItem } from './model'
@@ -31,7 +33,11 @@ export function App() {
   const [samples, setSamples] = useState<SoundSamples>({})
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState('')
-  const loadAssets = useCallback(async () => setAssets(await prepareAssets(await window.film.assets())), [])
+  const loadAssets = useCallback(async () => {
+    const next = await prepareAssets(await window.film.assets())
+    setAssets(next)
+    return next
+  }, [])
   const show = useCallback(async (next: View | null) => { if (next) { await loadAssets(); setSamples(await window.film.samples()); setView(next) } }, [loadAssets])
   const names = view && Object.keys(view.sounds).join('\n')
   useEffect(() => { if (names) window.film.samples().then(setSamples, (e: unknown) => setProblem(message(e))) }, [names])
@@ -46,7 +52,7 @@ export function App() {
   return <Editor key={view.root} view={view} assets={assets} samples={samples} onOpen={open} onAssets={loadAssets} />
 }
 
-function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; assets: DrawAssets; samples: SoundSamples; onOpen(): void; onAssets(): Promise<void> }) {
+function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; assets: DrawAssets; samples: SoundSamples; onOpen(): void; onAssets(): Promise<DrawAssets> }) {
   const [sceneId, setSceneId] = useState(view.video.scenes[0].id)
   const index = Math.max(0, view.video.scenes.findIndex((s) => s.id === sceneId))
   const saved = view.scenes[index]
@@ -198,14 +204,32 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
     setTool('선택')
     return id
   }
-  const addText = (center: Point): void => setEditing(add('text', (id) => ({ ...scene, items: [...scene.items, { id, text: '텍스트', center, size: 9, color: LINE_COLOR }] })))
+  const portraits = scene.items.filter(isAsset).filter(i => assets.assets[i.asset]?.portrait)
+  const face = portraits.find(i => i.id === selected) ?? portraits.at(-1)
+  const addText = (center: Point): void => {
+    const range = face && dialogue(scene, ms)
+    if (face && !range) return setNotice('마커 사이를 한 프레임 이상 벌려 주세요.')
+    const layout = face ? caption(face.foot[0] - placeFace(assets.assets[face.asset], '가운데').foot[0]) : { center }
+    setEditing(add('text', id => ({ ...scene, ...(range && { markers: range.markers }), items: [...scene.items,
+      { id, text: '텍스트', ...layout, size: face ? 13 : 9, color: LINE_COLOR, ...(range && { from: range.from, to: range.to }) }] })))
+  }
+  const moveFace = () => {
+    if (!face) return
+    const scenes = [...view.video.scenes]
+    const id = nextId(scenes.map(s => s.id), 'scene')
+    scenes.splice(index + 1, 0, { id, file: id + '.json', transition: '컷' })
+    const { next, rest } = splitFace(scene, face, id)
+    void save({ video: { ...view.video, scenes }, scenes: { [scene.id]: rest, [id]: next } })
+      .then(ok => { if (ok) { setSceneId(id); setSelected(face.id); seek(0) } })
+  }
   const addLine = (line: Point[]): void => {
     const length = Math.min(350, scene.ms)
     add('line', (id) => ({ ...scene, items: [...scene.items, { id, line, color: LINE_COLOR }],
       effects: [...scene.effects, { id: nextId(scene.effects.map((e) => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: Math.round(Math.min(ms, scene.ms - length)) }, ms: length }] }))
   }
-  const addAsset = (name: string): void => {
-    add('asset', (id) => ({ ...scene, items: [...scene.items, { id, asset: name, animation: BASE_POSE, speed: 1, flip: false, scale: 1, foot: toScene(scene, ms, [160, 128]) }] }))
+  const addAsset = (name: string, asset = assets.assets[name]): void => {
+    const place = asset?.portrait ? placeFace(asset, '가운데') : { scale: 1, flip: false, foot: toScene(scene, ms, [160, 128]) }
+    add('asset', (id) => ({ ...scene, items: [...scene.items, { id, asset: name, animation: BASE_POSE, speed: 1, ...place }] }))
   }
 
   // ---------- 코멘트 ----------
@@ -246,7 +270,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
   // ---------- 글쇠 ----------
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined)
   keys.current = (e) => {
-    if (e.target instanceof HTMLInputElement || menu || comparing && review) return
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || menu || comparing && review) return
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
     if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); toggle() }
     else if (e.key === 'z' && e.metaKey) void undo()
@@ -286,6 +310,9 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
       onAgain={(text, [from, to]) => void act(window.film.reject(scene.id, { scene: scene.id, item: '', from, to, text })).then(() => { setComparing(false); setTool('코멘트') })} />
       : <main className="edit">
         <nav>{TOOLS.map((t) => <button key={t} className={t === tool ? 'on' : ''} disabled={locked && t !== '선택'} onClick={() => useTool(t)}>{t}</button>)}</nav>
+        {face && !locked && (selected === face.id || scene.items.some(i => i.id === selected && isText(i))) &&
+          <Portrait key={face.asset} scene={scene} item={face} asset={assets.assets[face.asset]} ms={ms} change={change}
+            move={scene.items.some(i => isAsset(i) && i.id !== face.id && assets.assets[i.asset]?.kind === 'character') ? moveFace : undefined} />}
         <Stage scene={scene} ms={ms} transition={view.video.scenes[index].transition} assets={assets} tool={tool} selected={selected} editing={editing} locked={locked} issue={near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
           onText={addText} onLine={addLine} onPopup={popup} onEditing={(id, text) => {
@@ -298,7 +325,7 @@ function Editor({ view, assets, samples, onOpen, onAssets }: { view: View; asset
           setNotice(`‘${name}’ 에셋을 새 판으로 교체했습니다.`)
         }} onImport={async (bundle) => {
           let name = ''
-          if (await act(window.film.addAsset(bundle.id).then((n) => { name = n }))) { await onAssets(); addAsset(name) }
+          if (await act(window.film.addAsset(bundle.id).then((n) => { name = n }))) { addAsset(name, (await onAssets()).assets[name]) }
         }} />}
         {range && <form className="ask" onSubmit={(e) => { e.preventDefault(); addComment() }}>
           <strong>{itemName(scene, selected)}</strong><small>{seconds(range[0])} – {seconds(range[1])}초</small>

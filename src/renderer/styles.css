@@ -192,3 +192,15 @@ aside small { color: var(--dim); text-align: center; }
 .replacement form footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .compare h2 button { height: auto; padding: 0; font-size: 18px; color: inherit; background: none; border: 0; }
 .menu { max-height: 780px; overflow-y: auto; }
+
+textarea.typing { font-family: inherit; border: none; resize: none; user-select: text; }
+.portrait { position: absolute; left: 24px; top: 264px; width: 112px; display: grid; gap: 6px; }
+.portrait button { height: 30px; padding: 0; }
+.places, .poses { display: grid; grid-template-columns: repeat(3,1fr); gap: 2px; }
+.poses { grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.poses button { height: 48px; font-size: 12px; overflow: hidden; }
+.poses svg { width: 100%; height: 30px; image-rendering: pixelated; }
+.poses:has(button:nth-child(5)):not(:has(button:nth-child(7))) button { height: 62px; }
+.poses:has(button:nth-child(5)):not(:has(button:nth-child(7))) svg { height: 42px; }
+.portrait .pages { display: flex; align-items: center; justify-content: space-between; }
+.portrait .pages button { width: 30px; height: 24px; }

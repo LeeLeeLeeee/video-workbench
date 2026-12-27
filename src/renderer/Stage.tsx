@@ -94,16 +94,16 @@ export function Stage({ scene, ms, transition, assets, tool, selected, editing, 
     {issue && <p className="why" role="status">{issue.message}</p>}
     {box && !editing && <Frame box={box} tone="on" scale={SCALE} />}
     {box && badge && <b className="badge" style={{ left: (box.x + box.w) * SCALE + 4, top: box.y * SCALE - 4 }}>{badge}</b>}
-    {box && item && isAsset(item) && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
+    {box && item && isAsset(item) && !assets.assets[item.asset]?.portrait && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
       style={{ left: Math.min(960 - 100, Math.max(100, (box.x + box.w / 2) * SCALE)), top: Math.max(4, box.y * SCALE - 42) }}>
       <button title="애니메이션" onClick={popup('애니메이션')}>{item.animation === '기준그림' ? '서기' : item.animation}</button>
       <button title="재생 속도" onClick={popup('재생 속도')}>{item.speed}배</button>
       <button title="좌우 반전" aria-label="좌우 반전" aria-pressed={item.flip} onClick={popup('좌우 반전')}>
         <svg viewBox="0 0 28 18" width="28"><path d="M14 0v18" stroke="#a7a7ad" /><path className={item.flip ? 'empty' : ''} d="M10 3v12H1z" /><path className={item.flip ? '' : 'empty'} d="M18 3v12h9z" /></svg></button>
     </div>}
-    {text && isText(text) && <input autoFocus className="typing" aria-label="텍스트" defaultValue={text.text} onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
+    {text && isText(text) && <textarea rows={1} autoFocus className="typing" aria-label="텍스트" defaultValue={text.text} onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
       style={{ left: text.center[0] * SCALE, top: text.center[1] * SCALE, fontSize: text.size * SCALE }}
-      onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = text.text; e.currentTarget.blur() } }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = text.text; e.currentTarget.blur() } }}
       onBlur={(e) => onEditing('', e.currentTarget.value.trim() || text.text)} />}
     {line && <svg className="draft" viewBox="0 0 320 180"><path d={`M${line.map((p) => p.join(' ')).join('L')}`} stroke={INK} fill="none" /></svg>}
   </div>

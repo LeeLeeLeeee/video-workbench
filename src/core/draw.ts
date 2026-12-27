@@ -54,8 +54,12 @@ export async function prepareAssets(assets: Assets): Promise<DrawAssets> {
   return { assets, images, cuts, scratch, small: ctx2d() }
 }
 
-function frameAt(m: Motion, ms: number) {
+export function frameAt(m: Motion, ms: number, span = 0) {
   const total = m.durations.reduce((a, b) => a + b, 0)
+  if (m.hold !== undefined && span > total) {
+    let left = Math.max(0, Math.min(ms, span - 0.001))
+    return m.durations.findIndex((d, i) => (left -= d + (i === m.hold ? span - total : 0)) < 0)
+  }
   let time = m.loop ? ms % total : Math.min(ms, total - 1)
   return m.durations.findIndex(d => (time -= d) < 0)
 }
@@ -85,18 +89,21 @@ function styleAt(scene: Scene, id: string, ms: number): Style {
 function pose(scene: Scene, item: AssetItem, ms: number, a: DrawAssets) {
   const start = item.play?.[0] ?? item.from ?? 0
   const idle = item.play && (ms < start || ms >= item.play[1])
+  const asset = a.assets[item.asset]
+  let span = 0
   let animation = idle ? '기준그림' : item.animation
   let time = idle ? 0 : elapsed(scene, start, ms) * item.speed
   for (const e of scene.effects) {
     if (e.effect !== '동작' || e.item !== item.id || ms < e.at.ms) continue
-    const passed = elapsed(scene, e.at.ms, ms)
+    const passed = asset?.portrait ? ms - e.at.ms : elapsed(scene, e.at.ms, ms)
     if (passed >= e.ms) continue
+    span = asset?.portrait ? e.ms * (e.speed ?? 1) : 0
     animation = e.animation
     time = passed * (e.speed ?? 1)
   }
   const motion = a.assets[item.asset]?.motions[animation]
   if (!motion) return
-  return { motion, cut: a.cuts.get(motion)![frameAt(motion, time)] }
+  return { motion, cut: a.cuts.get(motion)![frameAt(motion, time, span)] }
 }
 
 // Paints one cut with its foot point at x, y. Dithering, tint and rotation all keep whole pixels.
@@ -241,6 +248,22 @@ function drawSpeedLines(ctx: CanvasRenderingContext2D, e: Extract<ScreenEffect, 
 
 // Preview and inspection share positioning, including the moving foot and per-cut bounds.
 // Boxes are in 320x180 screen units whatever the camera does. Without `ctx` nothing is painted.
+export function wrapText(text: string, measure: (s: string) => number, width: number): string[] {
+  const rows: string[] = []
+  for (const paragraph of text.split('\n')) {
+    let row = ''
+    for (const char of paragraph) {
+      if (row && measure(row + char) > width) {
+        rows.push(row.trimEnd())
+        row = ''
+      }
+      if (row || char.trim()) row += char
+    }
+    rows.push(row)
+  }
+  return rows
+}
+
 function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: CanvasRenderingContext2D,
   paint?: { small: CanvasRenderingContext2D; text(draw: (ctx: CanvasRenderingContext2D) => void): void }) {
   const boxes: Box[] = [], small = paint?.small
@@ -270,8 +293,11 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       if (!now?.cut.right) continue
       const { motion: { foot, width }, cut } = now
       const k = item.scale, x = item.foot[0] + s.dx - ox, y = item.foot[1] + s.dy - oy
-      const xs = item.flip ? [foot[0] - cut.right, foot[0] - cut.left] : [cut.left - foot[0], cut.right - foot[0]]
-      const ys = [cut.top - foot[1], cut.bottom - foot[1]]
+      // 선택 테두리에는 그림 전체, 검수에는 표정에 필요한 부분만 쓴다.
+      const face = !paint && a.assets[item.asset]?.portrait?.face
+      const [l, t, r, b] = face ? [face[0], face[1], face[0] + face[2], face[1] + face[3]] : [cut.left, cut.top, cut.right, cut.bottom]
+      const xs = item.flip ? [foot[0] - r, foot[0] - l] : [l - foot[0], r - foot[0]]
+      const ys = [t - foot[1], b - foot[1]]
       if (item.tile) push(id, 0, y + ys[0] * k, v.w, (ys[1] - ys[0]) * k)
       else if (s.turn) {
         const cos = Math.cos(rad(s.turn)) * k, sin = Math.sin(rad(s.turn)) * k * (item.flip ? -1 : 1)
@@ -292,15 +318,20 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       // Text stays sharp on top of the pixels and does not follow the camera.
       measureText.font = '700 ' + item.size * S + 'px "Apple SD Gothic Neo", sans-serif'
       const cx = item.center[0] + s.dx, cy = item.center[1] + s.dy
-      const t = measureText.measureText(item.text)
-      const w = Math.ceil(t.width / S)
-      const h = Math.ceil((t.actualBoundingBoxAscent + t.actualBoundingBoxDescent) / S)
+      const lines = item.wrap ? wrapText(item.text, s => measureText.measureText(s).width, item.wrap * S) : item.text.split('\n')
+      const metrics = lines.map(s => measureText.measureText(s))
+      const step = Math.round(item.size * 1.5)
+      const w = Math.ceil(Math.max(...metrics.map(t => t.width)) / S)
+      const h = (lines.length - 1) * step + Math.ceil(Math.max(...metrics.map(t => t.actualBoundingBoxAscent + t.actualBoundingBoxDescent)) / S)
       boxes.push({ id, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h })
       paint?.text(ctx => {
         ctx.font = '700 ' + item.size * S + 'px "Apple SD Gothic Neo", sans-serif'
         ctx.fillStyle = color
         ctx.globalAlpha = 1 - s.dim
-        ctx.fillText(item.text, Math.round(cx * S - t.width / 2), Math.round(cy * S + (t.actualBoundingBoxAscent - t.actualBoundingBoxDescent) / 2))
+        metrics.forEach((t, i) => {
+          const y = cy + (i - (lines.length - 1) / 2) * step
+          ctx.fillText(lines[i]!, Math.round(cx * S - t.width / 2), Math.round(y * S + (t.actualBoundingBoxAscent - t.actualBoundingBoxDescent) / 2))
+        })
         ctx.globalAlpha = 1
       })
     } else {

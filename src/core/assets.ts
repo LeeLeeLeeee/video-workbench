@@ -13,7 +13,16 @@ const manifest = z.object({
 })
 const positive = z.int().positive()
 const point = z.tuple([z.int(), z.int()])
+export function fitsPortrait({ face: [x, y, w, h], bottom }: NonNullable<Asset['portrait']>, motions: Asset['motions']) {
+  return y + h <= bottom + 1 && Object.values(motions).every(m => x + w <= m.width && bottom < m.height)
+}
+
+const portrait = z.object({
+  face: z.tuple([z.int().nonnegative(), z.int().nonnegative(), positive, positive]),
+  bottom: z.int().nonnegative(), facing: z.enum(['left', 'right', 'front'])
+})
 const sheet = z.object({
+  hold: z.int().nonnegative().optional().catch(undefined),
   frameCount: positive, frameWidth: positive, frameHeight: positive,
   durations: z.array(positive).optional(), loop: z.boolean().optional(),
   directionGroundY: z.int().optional(), partRig: z.object({ groundY: z.int().optional() }).optional(),
@@ -50,13 +59,16 @@ async function readBundle(dir: string) {
     if (m && count > 1 && m.loop === undefined) missingLoop.push(name)
     const durations = m?.durations ?? Array<number>(count).fill(100)
     motions[name] = {
+      ...(m?.hold !== undefined && m.hold < count && { hold: m.hold }),
       width, height, durations, loop: m?.loop ?? count > 1, src: 'data:image/png;base64,' + bytes.toString('base64'),
       foot: foot ?? (m?.anchor ? [m.anchor.x, m.anchor.y] : [Math.floor(width / 2), m?.directionGroundY ?? m?.partRig?.groundY ?? height])
     }
   }
+  let face: Asset['portrait']
   if (meta.kind === 'character') {
-    const spec = z.object({ motions: z.record(z.string(), sheet) }).parse(json('asset.json'))
+    const spec = z.object({ portrait: portrait.optional().catch(undefined), motions: z.record(z.string(), sheet) }).parse(json('asset.json'))
     for (const [name, m] of Object.entries(spec.motions)) add(name, name + '.png', m)
+    if (spec.portrait && fitsPortrait(spec.portrait, motions)) face = spec.portrait
   } else if (meta.kind === 'effect') {
     const effect = z.object({ sheet: sheet.extend({ file: z.string() }) }).parse(json('effect.json'))
     add('기준그림', effect.sheet.file, effect.sheet)
@@ -69,7 +81,7 @@ async function readBundle(dir: string) {
   if (!motions.기준그림) throw new Error('기준 그림이 없습니다.')
   files.set('export.json', raw)
   const revision = createHash('sha256').update(raw).digest('hex')
-  const asset: Asset = { id: meta.assetId, name: meta.name, kind: meta.kind, revision, motions }
+  const asset: Asset = { ...(face && { portrait: face }), id: meta.assetId, name: meta.name, kind: meta.kind, revision, motions }
   const info: BundleInfo = { id: asset.id, name: asset.name, kind: asset.kind, revision, missingLoop,
     preview: motions.기준그림.src, animations: Object.keys(motions) }
   return { asset, info, files }

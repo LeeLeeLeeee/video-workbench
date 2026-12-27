@@ -33,7 +33,7 @@ export type AssetItem = Base & {
   // Repeat sideways without end.
   tile?: boolean
 }
-export type TextItem = Base & { text: string; center: Point; size: number; color?: string }
+export type TextItem = Base & { text: string; wrap?: number; center: Point; size: number; color?: string }
 export type LineItem = Base & { line: Point[]; color: string }
 export type Item = AssetItem | TextItem | LineItem
 export type Ease = '가속' | '감속' | '부드럽게'
@@ -122,6 +122,7 @@ export interface Comment {
   state: '대기' | '실행 중' | '검토' | '승인' | '반려'
 }
 export interface Motion {
+  hold?: number
   src: string // PNG data URL
   width: number
   height: number
@@ -130,6 +131,7 @@ export interface Motion {
   foot: Point
 }
 export interface Asset {
+  portrait?: { face: [number, number, number, number]; bottom: number; facing: 'left' | 'right' | 'front' }
   id: string
   kind: string
   revision: string
