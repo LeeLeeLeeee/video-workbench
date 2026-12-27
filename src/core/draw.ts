@@ -153,19 +153,71 @@ function sprite(ctx: CanvasRenderingContext2D, scratch: CanvasRenderingContext2D
   ctx.restore()
 }
 
-function dots(ctx: CanvasRenderingContext2D, [x, y]: Point, [ex, ey]: Point, share = 1) {
+type Plot = (x: number, y: number) => void
+
+function dots(plot: Plot, [x, y]: Point, [ex, ey]: Point, share = 1) {
   const steps = Math.max(1, Math.abs(ex - x), Math.abs(ey - y))
   const end = Math.round(steps * share)
-  for (let j = 0; j <= end; j++) ctx.fillRect(x + Math.round((ex - x) * j / steps), y + Math.round((ey - y) * j / steps), 1, 1)
+  for (let j = 0; j <= end; j++) plot(x + Math.round((ex - x) * j / steps), y + Math.round((ey - y) * j / steps))
 }
 
-function drawLine(ctx: CanvasRenderingContext2D, points: Point[], share: number) {
+function drawLine(plot: Plot, points: Point[], share: number) {
   const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]))
   let remain = lengths.reduce((a, b) => a + b, 0) * share
   for (let i = 0; i < lengths.length && remain > 0; i++) {
-    dots(ctx, points[i], points[i + 1], Math.min(1, remain / (lengths[i] || 1)))
+    dots(plot, points[i], points[i + 1], Math.min(1, remain / (lengths[i] || 1)))
     remain -= lengths[i]
   }
+}
+
+function screenLine(points: Point[], s: Style, v: View) {
+  const [ox, oy] = corner(v)
+  return points.map(([x, y]): Point => [x + s.dx - ox, y + s.dy - oy])
+}
+
+export const inside = (b: Box, [x, y]: Point): boolean => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1
+
+export function hitItem(source: Source, time: number, boxes: Box[], [x, y]: Point, selected: string, comment = false): string {
+  const scene = playbackScene(source), ms = Math.min(time, scene.ms - 1)
+  const v = viewAt(scene, ms), k = v.k / S
+  const items = new Map(scene.items.map(i => [i.id, i]))
+  const point: Point = [Math.round(x), Math.round(y)]
+  // 확대해도 그린 칸의 가장자리부터 화면 두 칸까지 잡는다.
+  const radius = 2
+  const distance = (item: Extract<ResolvedItem, { line: Point[] }>) => {
+    const s = styleAt(scene, item.id, ms)
+    if (item.id !== selected && s.dim === 1) return Infinity
+    let nearest = Infinity
+    drawLine((px, py) => {
+      if (px < 0 || py < 0 || px >= v.w || py >= v.h) return
+      const dx = Math.max(px * k - x, x - (px + 1) * k, 0)
+      const dy = Math.max(py * k - y, y - (py + 1) * k, 0)
+      nearest = Math.min(nearest, Math.hypot(dx, dy))
+    }, screenLine(item.line, s, v), item.id === selected ? 1 : s.line)
+    return nearest
+  }
+
+  // 고른 선은 나타나기 전에도 옮길 수 있다. 나머지는 현재 그린 항목만 앞에서부터 본다.
+  const current = items.get(selected)
+  if (current && 'line' in current && distance(current) <= radius) return selected
+  let line = '', best = Infinity, layer = ''
+  for (let i = boxes.length - 1; i >= 0; i--) {
+    const box = boxes[i], item = items.get(box.id)
+    if (!item) continue
+    if ('line' in item) {
+      if (item === current) continue
+      const d = distance(item)
+      if (d > radius || d >= best) continue
+      line = item.id
+      best = d
+      continue
+    }
+    if (!inside(box, point)) continue
+    if (!('asset' in item) || item.depth === undefined) return line || item.id
+    // 코멘트는 배경 겹 대신 씬 전체에 붙는다.
+    if (!comment && !layer) layer = item.id
+  }
+  return line || layer
 }
 
 function drawParticles(ctx: CanvasRenderingContext2D, scene: Scene, e: Particles & ScreenEffect, ms: number, a: DrawAssets, v: View) {
@@ -213,6 +265,7 @@ function drawParticles(ctx: CanvasRenderingContext2D, scene: Scene, e: Particles
 }
 
 function drawSpeedLines(ctx: CanvasRenderingContext2D, e: Extract<ScreenEffect, { effect: '스피드 라인' }>, ms: number, v: View) {
+  const plot: Plot = (x, y) => ctx.fillRect(x, y, 1, 1)
   const seed = e.seed ?? 1, passed = ms - e.at.ms
   ctx.fillStyle = e.color
   // Lines burst from a point and jump every two frames, or stream along one angle.
@@ -227,7 +280,7 @@ function drawSpeedLines(ctx: CanvasRenderingContext2D, e: Extract<ScreenEffect, 
       // A wedge that widens outward.
       for (let k = -reach; k <= reach; k++) {
         const a = angle + k * wide / Math.max(1, reach), near = from + (end - from) * Math.abs(k) / (reach + 1)
-        dots(ctx, [Math.round(x + Math.cos(a) * near), Math.round(y + Math.sin(a) * near)], [Math.round(x + Math.cos(a) * end), Math.round(y + Math.sin(a) * end)])
+        dots(plot, [Math.round(x + Math.cos(a) * near), Math.round(y + Math.sin(a) * near)], [Math.round(x + Math.cos(a) * end), Math.round(y + Math.sin(a) * end)])
       }
     }
     return
@@ -241,7 +294,7 @@ function drawSpeedLines(ctx: CanvasRenderingContext2D, e: Extract<ScreenEffect, 
     const thick = noise(seed, i, 5) > 0.75 ? 2 : 1
     for (let k = 0; k < thick; k++) {
       const kx = Math.round(-sin * k), ky = Math.round(cos * k)
-      dots(ctx, [Math.round(x) + kx, Math.round(y) + ky], [Math.round(x + cos * length) + kx, Math.round(y + sin * length) + ky])
+      dots(plot, [Math.round(x) + kx, Math.round(y) + ky], [Math.round(x + cos * length) + kx, Math.round(y + sin * length) + ky])
     }
   }
 }
@@ -414,14 +467,13 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
         ctx.globalAlpha = 1
       })
     } else {
-      const [ox, oy] = corner(v)
-      const line = item.line.map(([x, y]): Point => [x + s.dx - ox, y + s.dy - oy])
+      const line = screenLine(item.line, s, v)
       const xs = line.map(p => p[0]), ys = line.map(p => p[1])
       push(id, Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1)
       if (!small) continue
       small.fillStyle = color
       small.globalAlpha = 1 - s.dim
-      drawLine(small, line, s.line)
+      drawLine((x, y) => small.fillRect(x, y, 1, 1), line, s.line)
       small.globalAlpha = 1
     }
   }

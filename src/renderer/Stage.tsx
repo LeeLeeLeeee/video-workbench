@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
-import { drawFrame, type DrawAssets } from '../core/draw'
+import { drawFrame, hitItem, inside, type DrawAssets } from '../core/draw'
 import { toScene, viewAt } from '../core/motion'
 import type { Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
 import { Follow, MovePath } from './MovePath'
@@ -14,7 +14,6 @@ export const SCALE = 3
 const INK = '#232b44'
 export type Tool = '선택' | '에셋 추가' | '텍스트' | '라인 드로잉' | '코멘트'
 
-const inside = (b: Box, [x, y]: Point): boolean => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1
 /** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
 const straight = ([ax, ay]: Point, [bx, by]: Point): Point => [Math.abs(bx - ax) < 4 ? ax : bx, Math.abs(by - ay) < 4 ? ay : by]
 
@@ -42,13 +41,12 @@ export function Stage({ path, pickPath, menu, scene, ms, transition, assets, too
   useEffect(() => setGap(''), [scene.id])
   // 긴 씬은 오래 걸린다. 끄는 동안에는 미루고, 멈추면 나눠서 센다.
   useEffect(() => schedule(cameraGapSteps(scene, assets.assets), setGap), [scene, assets])
-  const point = (e: { clientX: number; clientY: number }): Point => {
+  const point = (e: { clientX: number; clientY: number }, round = true): Point => {
     const { left, top } = area.current!.getBoundingClientRect()
-    return [Math.round((e.clientX - left) / SCALE), Math.round((e.clientY - top) / SCALE)]
+    const x = (e.clientX - left) / SCALE, y = (e.clientY - top) / SCALE
+    return round ? [Math.round(x), Math.round(y)] : [x, y]
   }
-  // 배경 겹은 다른 항목이 없는 자리에서만 고른다. 코멘트는 그런 자리에서 씬 전체에 붙는다.
-  const layer = (id: string): boolean => scene.items.some((i) => i.id === id && isAsset(i) && i.depth !== undefined)
-  const hit = (p: Point): string => (boxes.findLast((b) => inside(b, p) && !layer(b.id)) ?? (tool === '코멘트' ? undefined : boxes.findLast((b) => inside(b, p))))?.id ?? ''
+  const hit = (e: { clientX: number; clientY: number }) => hitItem(scene, ms, boxes, point(e, false), selected, tool === '코멘트')
   const zoom = viewAt(scene, ms).k / 6
 
   const follow = (move: (p: Point) => void, end: () => void): void => {
@@ -94,7 +92,7 @@ export function Stage({ path, pickPath, menu, scene, ms, transition, assets, too
       if (!locked) onText(start)
       return
     }
-    const id = hit(start)
+    const id = hit(e)
     onSelect(id)
     if (!id || tool === '코멘트' || locked) return
     let moved: Scene | null = null
@@ -118,8 +116,8 @@ export function Stage({ path, pickPath, menu, scene, ms, transition, assets, too
   return <div className={`stage tool-${tool === '선택' ? 'pick' : 'mark'}`} ref={area} onPointerDown={press}
     // 누르자마자 열린 입력 칸의 초점을 브라우저가 빼앗지 않게 한다.
     onMouseDown={(e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault() }}
-    onContextMenu={(e) => { e.preventDefault(); const id = hit(point(e)); if (id && !locked && !path) { onSelect(id); onMenu(id, e.clientX, e.clientY) } }}
-    onDoubleClick={(e) => { const id = hit(point(e)); const found = scene.items.find((i) => i.id === id); if (!path && tool === '선택' && !locked && found && isText(found)) onEditing(id) }}>
+    onContextMenu={(e) => { e.preventDefault(); const id = hit(e); if (id && !locked && !path) { onSelect(id); onMenu(id, e.clientX, e.clientY) } }}
+    onDoubleClick={(e) => { const id = hit(e); const found = scene.items.find((i) => i.id === id); if (!path && tool === '선택' && !locked && found && isText(found)) onEditing(id) }}>
     <canvas ref={canvas} width={1920} height={1080} aria-label="캔버스" />
     {gap && <p className="why gap" role="status">{gap}</p>}
     {path && item && isAsset(item) && <MovePath scene={scene} item={item} move={path} assets={assets} save={onMove} pick={pickPath} menu={menu} />}
