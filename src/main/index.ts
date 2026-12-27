@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { bundleDirectory, listBundles } from '../core/assets'
 import { loadProject } from '../core/files'
-import { createProject, destination, examples, History, sameFolder, summary } from './projects'
+import { createProject, destination, examples, History, sameFolder, saveStill, summary } from './projects'
 import { paint, renderVideo } from '../core/render'
 import type { Edit, FilmApi, View } from '../preload/api'
 import { quiet, quietOptions } from './quietWindow'
@@ -134,6 +134,18 @@ const handlers: { [K in Exclude<keyof FilmApi, 'onView' | 'onExport'>]: FilmApi[
   stop: () => need().stop(),
   approve: (scene) => need().approve(scene),
   reject: (scene, again) => need().reject(scene, again),
+  async saveStill(id, ms) {
+    const source = need()
+    const project = source.snapshot()
+    const index = project.scenes.findIndex(s => s.id === id)
+    const scene = project.scenes[index]
+    if (!scene || !Number.isFinite(ms) || ms < 0 || ms > scene.ms) throw new Error('씬과 시각을 다시 확인해 주세요.')
+    project.scenes = [scene]
+    project.video.scenes = [project.video.scenes[index]]
+    const image = await paint(project, { command: 'still', at: Math.min(ms, scene.ms - 1) })
+    if (typeof image !== 'string') throw new Error('장면을 그리지 못했습니다.')
+    return saveStill(source.root, index + 1, ms, Buffer.from(image.split(',')[1], 'base64'))
+  },
   async exportVideo() {
     if (exporting) throw new Error('이미 내보내는 중입니다.')
     const source = need()

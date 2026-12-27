@@ -6,6 +6,19 @@ import type { Scene, Video } from '../shared/types'
 
 export const examples = ['톨의-세-갈래-길', '종이-울리기-전에']
 
+export function saveStill(root: string, number: number, ms: number, png: Buffer) {
+  const name = `씬-${String(number).padStart(2, '0')}-${(ms / 1000).toFixed(3)}초`
+  for (let n = 1; ; n++) {
+    const file = join(root, name + (n === 1 ? '' : '-' + n) + '.png')
+    try {
+      writeFileSync(file, png, { flag: 'wx' })
+      return file
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+}
+
 export function destination(parent: string) {
   try {
     const names = existsSync(parent) ? readdirSync(parent).map(name => name.normalize()) : []

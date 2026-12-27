@@ -170,6 +170,8 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     const busy = (id: string): boolean => view.run?.scene === id || Boolean(view.reviews[id]) || waiting(id).length > 0
     const ids = view.video.scenes.map((s) => s.id)
     setMenu({ x, y, items: [
+      { label: '이 장면 저장 · PNG', off: i !== index || playing || Boolean(draft || editing || (comparing && review)),
+        act: () => void act(window.film.saveStill(row.id, ms).then(file => setNotice('장면 저장 · ' + file))) },
       { label: '뒤에 씬 추가', act: () => {
         const id = nextId(ids, 'scene')
         const source = view.scenes[i]

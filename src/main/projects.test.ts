@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { loadProject } from '../core/files'
-import { createProject, destination, examples, History } from './projects'
+import { createProject, destination, examples, History, saveStill } from './projects'
 import { Session } from './session'
 
 vi.mock('node:fs', { spy: true })
@@ -14,6 +14,14 @@ function setup() {
   onTestFinished(() => rmSync(parent, { recursive: true, force: true }))
   return parent
 }
+
+test('같은 씬의 같은 시각을 다시 저장해도 앞의 그림은 남는다', () => {
+  const root = setup()
+  const first = saveStill(root, 2, 3050, Buffer.from('첫 그림'))
+  expect(first).toBe(join(root, '씬-02-3.050초.png'))
+  expect(saveStill(root, 2, 3050, Buffer.from('둘째 그림'))).toBe(join(root, '씬-02-3.050초-2.png'))
+  expect(readFileSync(first, 'utf8')).toBe('첫 그림')
+})
 
 test('빈 영상은 4초짜리 한 씬과 두 작업 지침을 갖는다', async () => {
   const parent = setup()

@@ -51,6 +51,7 @@ export interface FilmApi {
   stop(): Promise<void>
   approve(scene: string): Promise<void>
   reject(scene: string, again?: NewComment): Promise<void>
+  saveStill(scene: string, ms: number): Promise<string>
   /** 저장한 파일의 경로와 그동안 바뀐 씬 번호. 취소하면 null. */
   exportVideo(): Promise<{ file: string; changed: number[] } | null>
   cancelExport(): Promise<void>
