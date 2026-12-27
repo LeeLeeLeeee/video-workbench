@@ -118,7 +118,8 @@ test('소리를 넣으면 파일과 목록과 씬이 함께 저장되고, 한 �
   await session.edit({ sounds: { 타격음: info }, scenes: { [scene.id]: { ...scene, sounds: [{ id: 's1', sound: '타격음', at: { ms: 100 }, volume: 0 }] } } })
   const reopened = await Session.open(root, { program: '', script: '' }, () => undefined)
   expect(reopened.view().sounds).toEqual({ 타격음: info })
-  expect(reopened.samples.타격음).toHaveLength(960)
+  expect(reopened.samples.타격음).toHaveLength(1)
+  expect(reopened.samples.타격음[0]).toHaveLength(960)
   // 같은 이름을 또 고르면 앞의 파일을 덮지 않는다.
   expect((await session.pickSound('타격음', wav())).name).toBe('타격음 2')
   await session.undo()

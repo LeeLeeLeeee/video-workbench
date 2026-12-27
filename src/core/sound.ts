@@ -4,7 +4,7 @@ import type { Issue, Project, Scene } from '../shared/types'
 const rate = 48000
 
 // Walk RIFF chunks, including padding and non-audio metadata. Convert once on import.
-export function decodeWav(bytes: Uint8Array): Float32Array {
+export function decodeWav(bytes: Uint8Array): Float32Array[] {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const u16 = (i: number) => v.getUint16(i, true)
   const u32 = (i: number) => v.getUint32(i, true)
@@ -31,24 +31,27 @@ export function decodeWav(bytes: Uint8Array): Float32Array {
     if (width === 3) return (v.getInt8(i + 2) * 65536 + u16(i)) / 8388608
     return v.getInt32(i, true) / 2147483648
   }
-  const mono = new Float32Array(size / stride)
-  for (let i = 0; i < mono.length; i++) {
-    const p = data + stride * i
-    mono[i] = channels === 1 ? sample(p) : (sample(p) + sample(p + width)) / 2
-    if (!Number.isFinite(mono[i])) throw invalid
-  }
-  if (hz === rate) return mono
-  const output = new Float32Array(Math.round(mono.length * rate / hz))
-  for (let i = 0; i < output.length; i++) {
-    const x = i * hz / rate, j = Math.floor(x)
-    output[i] = mono[j] + ((mono[j + 1] ?? mono[j]) - mono[j]) * (x - j)
-  }
-  return output
+  return Array.from({ length: channels }, (_, channel) => {
+    const input = new Float32Array(size / stride)
+    for (let i = 0; i < input.length; i++) {
+      input[i] = sample(data + stride * i + channel * width)
+      if (!Number.isFinite(input[i])) throw invalid
+    }
+    if (hz === rate) return input
+    const output = new Float32Array(Math.round(input.length * rate / hz))
+    for (let i = 0; i < output.length; i++) {
+      const x = i * hz / rate, j = Math.floor(x)
+      output[i] = input[j] + ((input[j + 1] ?? input[j]) - input[j]) * (x - j)
+    }
+    return output
+  })
 }
 
-export function silenceMs(samples: Float32Array) {
-  const first = samples.findIndex(x => Math.abs(x) >= .001)
-  return Math.floor((first < 0 ? samples.length : first) / 48)
+export function silenceMs(samples: Float32Array[]) {
+  return Math.min(...samples.map(channel => {
+    const first = channel.findIndex(x => Math.abs(x) >= .001)
+    return Math.floor((first < 0 ? channel.length : first) / 48)
+  }))
 }
 
 export function sceneStart(scenes: Scene[], index: number) {
@@ -63,9 +66,9 @@ function tracks(project: Project) {
   function track(index: number, id: string, sound: string, ms: number, db: number, fade?: [number, number]) {
     const start = sceneStart(scenes, index) + ms * 48
     const data = sounds && samples && Object.hasOwn(sounds, sound) && Object.hasOwn(samples, sound)
-      ? samples[sound].subarray(sounds[sound].skip * 48) : undefined
+      ? samples[sound].map(channel => channel.subarray(sounds[sound].skip * 48)) : undefined
     return { index, id, sound, ms, start, data, gain: 10 ** (db / 20), fade,
-      stop: fade ? end : start + (data?.length ?? 0) }
+      stop: fade ? end : start + (data?.[0].length ?? 0) }
   }
   const list = scenes.flatMap((scene, i) => playbackScene(scene).sounds?.map(c =>
     track(i, c.id, c.sound, c.at.ms, c.volume)) ?? [])
@@ -74,32 +77,52 @@ function tracks(project: Project) {
   return { list, end }
 }
 
-// The browser and MP4 encoder consume this same unclipped buffer, including tails across cuts.
-function mix({ list, end }: ReturnType<typeof tracks>, from = 0, to = end) {
-  const output = new Float32Array(to - from)
-  for (const { start, stop, gain, data, fade } of list) {
-    if (!data?.length) continue
+function channelCount({ list }: ReturnType<typeof tracks>, from: number, to: number) {
+  return list.some(t => t.data?.length === 2 && t.data[0].length && t.start < to && t.stop > from) ? 2 : 1
+}
+
+// 모노는 좌우에 같은 크기로 한 번씩 넣고, 스테레오는 각 채널을 따로 섞는다.
+function mix(plan: ReturnType<typeof tracks>, from: number, to: number, channels = channelCount(plan, from, to)) {
+  const output = Array.from({ length: channels }, () => new Float32Array(to - from))
+  for (const { start, stop, gain, data, fade } of plan.list) {
+    if (!data?.[0].length || start >= to || stop <= from) continue
     const [rise, fall] = fade ?? [0, 0]
+    const left = data[0], right = data[1] ?? left
     for (let i = Math.max(from, start); i < Math.min(stop, to); i++) {
-      const level = Math.min(1, rise ? i / (rise * 48) : 1, fall ? (end - i - 1) / (fall * 48) : 1)
-      output[i - from] += data[(i - start) % data.length] * gain * level
+      const level = Math.min(1, rise ? i / (rise * 48) : 1, fall ? (plan.end - i - 1) / (fall * 48) : 1)
+      const at = (i - start) % left.length
+      output[0][i - from] += left[at] * gain * level
+      if (channels === 2) output[1][i - from] += right[at] * gain * level
     }
   }
   return output
 }
 
-export function mixSound(project: Project) {
-  return mix(tracks(project))
+export function mixSound(project: Project, index?: number) {
+  const plan = tracks(project)
+  const from = index === undefined ? 0 : sceneStart(project.scenes, index)
+  const to = index === undefined ? plan.end : sceneStart(project.scenes, index + 1)
+  const channels = channelCount(plan, from, to)
+  // 미리듣기와 내보내기에서 전체 길이만큼의 임시 복사본을 만들지 않는다.
+  function* blocks() {
+    for (let i = from; i < to; i += rate) yield mix(plan, i, Math.min(i + rate, to), channels)
+  }
+  return { length: to - from, channels, blocks, read: () => mix(plan, from, to, channels) }
 }
 
-function peak(samples: Float32Array) {
+const dbFS = (value: number) => +(20 * Math.log10(value)).toFixed(3)
+
+function peak(samples: Float32Array[]) {
   let value = 0, at = 0
-  for (let i = 0; i < samples.length; i++) {
-    if (Math.abs(samples[i]) <= value) continue
-    value = Math.abs(samples[i])
-    at = i
+  for (const channel of samples) {
+    for (let i = 0; i < channel.length; i++) {
+      const amplitude = Math.abs(channel[i])
+      if (amplitude < value || (amplitude === value && i >= at)) continue
+      value = amplitude
+      at = i
+    }
   }
-  return { peakDbFS: value ? +(20 * Math.log10(value)).toFixed(3) : null, peakMs: at / 48 }
+  return { peakDbFS: value ? dbFS(value) : null, peakMs: at / 48 }
 }
 
 export function soundReport(project: Project, index: number) {
@@ -132,7 +155,7 @@ export function* checkSoundSteps(project: Project, names?: Map<string, string>[]
   const plan = tracks(project)
   for (const { index, ms, id, sound, data, stop } of plan.list) {
     const name = names?.[index].get(id) ?? sound
-    if (!data?.length) warn(index, ms, id, '없는 소리 또는 비어 있는 소리 · ' + name)
+    if (!data?.[0].length) warn(index, ms, id, '없는 소리 또는 비어 있는 소리 · ' + name)
     if (ms < 0 || ms >= scenes[index].ms) warn(index, ms, id, '씬 밖에서 시작하는 소리 · ' + name)
     if (stop > plan.end) warn(index, ms, id, '영상 끝에서 잘리는 소리 · ' + name)
   }
@@ -143,10 +166,19 @@ export function* checkSoundSteps(project: Project, names?: Map<string, string>[]
   }
   if (!plan.list.length) return issues
   for (const [i, scene] of scenes.entries()) {
-    yield
-    const part = mix(plan, sceneStart(scenes, i), sceneStart(scenes, i + 1))
-    const at = part.findIndex(x => Math.abs(x) > 1)
-    if (at >= 0) warn(i, Math.floor(at / 48), scene.id, '합친 소리가 0 dBFS를 넘습니다. 최대 ' + peak(part).peakDbFS + ' dBFS')
+    const from = sceneStart(scenes, i), to = sceneStart(scenes, i + 1)
+    let first = Infinity, max = 0
+    for (let start = from; start < to; start += rate) {
+      yield
+      for (const channel of mix(plan, start, Math.min(to, start + rate))) {
+        for (let j = 0; j < channel.length; j++) {
+          if (Math.abs(channel[j]) <= 1) continue
+          first = Math.min(first, start - from + j)
+          max = Math.max(max, Math.abs(channel[j]))
+        }
+      }
+    }
+    if (first < Infinity) warn(i, Math.floor(first / 48), scene.id, '합친 소리가 0 dBFS를 넘습니다. 최대 ' + dbFS(max) + ' dBFS')
   }
   return issues
 }

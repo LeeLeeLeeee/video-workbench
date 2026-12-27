@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron'
 import { checkScene, drawFrame, prepareAssets } from '../core/draw'
 import { playbackScene } from '../shared/time'
-import { checkSound, mixSound, sceneStart } from '../core/sound'
+import { checkSound, mixSound } from '../core/sound'
 import type { Project } from '../shared/types'
 
 async function run(project: Project, command: string, at: number) {
@@ -51,7 +51,7 @@ ipcRenderer.once('run', (_event, project: Project, command: string, at: number) 
 
 function waveform(project: Project, index: number) {
   const { scenes } = project
-  const data = mixSound(project).subarray(sceneStart(scenes, index), sceneStart(scenes, index + 1))
+  const [data, right] = mixSound(project, index).read()
   const canvas = document.createElement('canvas')
   canvas.width = 1440
   canvas.height = 380
@@ -70,8 +70,8 @@ function waveform(project: Project, index: number) {
   for (let x = 0; x < width; x++) {
     let hi = 0, lo = 0
     for (let i = Math.floor(x * data.length / width); i < Math.floor((x + 1) * data.length / width); i++) {
-      hi = Math.max(hi, data[i])
-      lo = Math.min(lo, data[i])
+      hi = Math.max(hi, data[i], right?.[i] ?? 0)
+      lo = Math.min(lo, data[i], right?.[i] ?? 0)
     }
     ctx.fillStyle = hi > 1 || lo < -1 ? '#ff6262' : '#61d9ca'
     ctx.fillRect(x, 197 - Math.min(1, hi) * 135, 1, Math.min(2, hi - lo) * 135 + 1)

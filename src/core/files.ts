@@ -4,7 +4,7 @@ import { readFileSync, unlinkSync } from 'node:fs'
 import { link, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { commentsSchema, sceneSchema, soundsSchema, videoSchema } from '../shared/schema'
-import type { Project } from '../shared/types'
+import type { Project, SoundSamples } from '../shared/types'
 import { decodeWav } from './sound'
 import { loadAssets } from './assets'
 
@@ -86,7 +86,7 @@ export async function loadProject(root: string): Promise<Project & { hashes: Rec
   }))
   const comments = await read('comments.json', commentsSchema)
   const sounds = await read('sounds/sounds.json', soundsSchema)
-  const samples: Record<string, Float32Array> = Object.create(null)
+  const samples: SoundSamples = Object.create(null)
   await Promise.all(Object.entries(sounds).map(async ([name, info]) => {
     const bytes = await readFile(join(root, 'sounds', info.file)).catch(err => {
       if (err.code !== 'ENOENT') throw err

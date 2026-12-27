@@ -27,7 +27,7 @@ const fadeText = ([rise, fall]: [number, number]): string => (rise || fall ? `�
 const BACKGROUND_ZOOM = 8
 
 /** samples의 from(샘플)부터 count개를 width에 맞춰 그린다. loop면 끝에서 처음으로 돌아간다. */
-function Wave({ samples, from, count, width, height, gain, on, loop }: { samples: Float32Array; from: number; count: number; width: number; height: number; gain: number; on: boolean; loop?: boolean }) {
+function Wave({ samples, from, count, width, height, gain, on, loop }: { samples: Float32Array[]; from: number; count: number; width: number; height: number; gain: number; on: boolean; loop?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const paper = canvas.current?.getContext('2d')
@@ -37,7 +37,10 @@ function Wave({ samples, from, count, width, height, gain, on, loop }: { samples
     const bars = Math.floor(width / 4)
     for (let n = 0; n < bars; n++) {
       let top = 0
-      for (let i = Math.floor(from + n / bars * count); i < from + (n + 1) / bars * count; i++) top = Math.max(top, Math.abs(samples[loop ? i % samples.length : i] ?? 0))
+      for (let i = Math.floor(from + n / bars * count); i < from + (n + 1) / bars * count; i++) {
+        const at = loop ? i % samples[0].length : i
+        top = Math.max(top, Math.abs(samples[0][at] ?? 0), Math.abs(samples[1]?.[at] ?? 0))
+      }
       const tall = Math.max(1, Math.min(1, top * gain) * height * 2)
       paper.fillRect(n * 8, height - tall / 2, 4, tall)
     }
@@ -54,7 +57,7 @@ function shownIn(scenes: Scene[], index: number, library: SoundLibrary, samples:
   return scenes.slice(0, index + 1).flatMap((scene, n) => resolveScene(scene).sounds?.flatMap((s, i) => {
     if (s.hidden && s.at.ms >= scene.ms) return []
     const from = sceneStart(scenes, n) / 48 - base + s.at.ms
-    const length = Math.max(0, (samples[s.sound]?.length ?? 0) / 48 - (library[s.sound]?.skip ?? 0))
+    const length = Math.max(0, (samples[s.sound]?.[0].length ?? 0) / 48 - (library[s.sound]?.skip ?? 0))
     return { clip: scene.sounds![i]!, scene: n, lane: 0, from, to: from + Math.max(length, FRAME) }
   }) ?? []).filter((s) => s.scene === index || s.to > 0).sort((a, b) => a.from - b.from).map((s) => {
     const free = ends.findIndex((end) => end <= s.from)
@@ -84,6 +87,7 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
   const total = sceneStart(scenes, scenes.length) / 48
   const start = sceneStart(scenes, index) / 48
   const background = video.backgroundSound
+  const label = (name: string) => samples[name]?.length === 2 ? name + ' · 스테레오' : name
 
   const setClip = (id: string, change: (clip: SoundClip) => SoundClip): Scene => ({ ...scene, sounds: scene.sounds?.map((s) => (s.id === id ? change(s) : s)) })
   const near = (t: number): string | undefined => scene.markers?.map((m) => ({ id: m.id, gap: Math.abs(px(m.ms - t)) })).filter((m) => m.gap <= SNAP).sort((a, b) => a.gap - b.gap)[0]?.id
@@ -118,7 +122,7 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
     const add = ({ name, file }: PickedSound): void => setForm({ name, info: { file, skip: 0, source: '', license: '', checked: '' }, done: (info) => use(name, { ...library, [name]: info }) })
     onMenu({ x: left, y: top, items: [
       { label: 'WAV 파일 고르기…', act: () => void onAct(window.film.pickSound().then((file) => { if (file) add(file) })) },
-      ...Object.keys(library).map((name) => ({ label: name, act: () => use(name) })), ...more
+      ...Object.keys(library).map((name) => ({ label: label(name), act: () => use(name) })), ...more
     ] })
   }
   const addClip = (name: string, sounds?: SoundLibrary): void => {
@@ -133,7 +137,7 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
 
   const hear = (clip: SoundClip): void => {
     hearing.current?.stop()
-    const alone: Scene = { id: 'alone', title: '', ms: Math.ceil((samples[clip.sound]?.length ?? 0) / 48) || 1, items: [], effects: [], sounds: [{ ...clip, at: { ms: 0 } }] }
+    const alone: Scene = { id: 'alone', title: '', ms: Math.ceil((samples[clip.sound]?.[0].length ?? 0) / 48) || 1, items: [], effects: [], sounds: [{ ...clip, at: { ms: 0 } }] }
     const { backgroundSound: _background, ...quiet } = video
     hearing.current = listen(mixSound({ video: quiet, scenes: [alone], assets: {}, comments: [], sounds: library, samples }), 0)
   }
@@ -163,7 +167,7 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
         const on = own && s.clip.id === picked
         const linked = !('ms' in s.clip.at)
         return <div key={`${s.scene}-${s.clip.id}`} role="button" tabIndex={0} aria-label={`소리 ${name}`} className={`sound${own ? '' : ' past'}${on ? ' on' : ''}${linked && own ? ' linked' : ''}`}
-          title={own ? `${name} · ${seconds(s.from)}초` : `씬 ${s.scene + 1}에서 시작한 ${name}. 누르면 그 씬으로 갑니다`}
+          title={own ? `${label(name)} · ${seconds(s.from)}초` : `씬 ${s.scene + 1}에서 시작한 ${name}. 누르면 그 씬으로 갑니다`}
           style={{ left, width: Math.max(6, right - left), top: s.lane * (height + GAP), height }}
           onPointerDown={own && !locked ? drag(s) : (e) => { e.stopPropagation(); if (own) onPicked(s.clip.id); else onScene(s.scene, s.clip.id) }}
           onKeyDown={(e) => { if (e.key === 'Enter') { if (own) onPicked(s.clip.id); else onScene(s.scene, s.clip.id) } }}
@@ -178,7 +182,7 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
           }}>
           {samples[name] && <Wave samples={samples[name]} from={(info?.skip ?? 0) * 48 + Math.max(0, -s.from) * 48} count={(Math.min(scene.ms, s.to) - Math.max(0, s.from)) * 48}
             width={Math.max(4, Math.round(right - left))} height={height} gain={10 ** (s.clip.volume / 20)} on={on} />}
-          <span>{own ? name : `← 씬 ${s.scene + 1} · ${name}`}</span>
+          <span>{own ? label(name) : `← 씬 ${s.scene + 1} · ${label(name)}`}</span>
           {over > FRAME && (cut > FRAME && index === scenes.length - 1 ? <span className="over cut">{(cut / 1000).toFixed(1)}초 잘림</span> : index < scenes.length - 1 && <span className="over">다음 씬으로 {(over / 1000).toFixed(1)}초 →</span>)}
           {on && !locked && <b className="level" style={{ top: `${(LOUD - s.clip.volume) / (LOUD - QUIET) * 100}%` }} aria-label="소리 크기" title="위아래로 끌어 크기 바꾸기" onPointerDown={dragVolume(s.clip)} />}
         </div>
@@ -186,8 +190,8 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
     </div>
     <button className={background ? `background${picked === BACKGROUND ? ' on' : ''}` : 'background empty'} aria-label="배경음"
       onClick={(e) => { if (background) onPicked(BACKGROUND); else choose(e, (sound, added) => { setBackground({ sound }, added); onPicked(BACKGROUND) }) }}>
-      {background && samples[background.sound] && <Wave samples={samples[background.sound]!.subarray((library[background.sound]?.skip ?? 0) * 48)} from={start * 48} count={scene.ms * 48} width={TRACK} height={28} gain={BACKGROUND_ZOOM * 10 ** (background.volume / 20)} on={picked === BACKGROUND} loop />}
-      <span>{background?.sound ?? '+ 배경음 넣기'}</span>
+      {background && samples[background.sound] && <Wave samples={samples[background.sound].map(channel => channel.subarray((library[background.sound]?.skip ?? 0) * 48))} from={start * 48} count={scene.ms * 48} width={TRACK} height={28} gain={BACKGROUND_ZOOM * 10 ** (background.volume / 20)} on={picked === BACKGROUND} loop />}
+      <span>{background ? label(background.sound) : '+ 배경음 넣기'}</span>
     </button>
     {chosen && !locked && <div className="tune" style={{ left: Math.min(TRACK - 130, Math.max(130, px((Math.max(0, chosen.from) + Math.min(scene.ms, chosen.to)) / 2))), top: chosen.lane * (height + GAP) - 36 }}>
       <button title="소리 크기" onClick={under(volumes(chosen.clip.volume, (volume) => onSave(setClip(chosen.clip.id, (c) => ({ ...c, volume })))))}>{decibels(chosen.clip.volume)} ▾</button>

@@ -6,7 +6,7 @@ export type At = { ms: number } | MarkerRef | { after: string; plus?: number }
 export interface SoundClip { id: string; sound: string; at: At; volume: number; hidden?: true }
 export interface SoundInfo { file: string; skip: number; source: string; license: string; checked: string }
 export type SoundLibrary = Record<string, SoundInfo>
-export type SoundSamples = Record<string, Float32Array> // 48 kHz mono, before skip and gain
+export type SoundSamples = Record<string, Float32Array[]> // 48 kHz mono or [left, right], before skip and gain
 export interface Video {
   backgroundSound?: { sound: string; volume: number; fade: [number, number] }
   title: string

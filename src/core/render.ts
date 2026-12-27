@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { mixSound, sceneStart } from './sound'
+import { mixSound } from './sound'
 import type { Issue, Project } from '../shared/types'
 
 type Result = string | Issue[] | undefined
@@ -34,7 +34,8 @@ export async function paint(project: Project, job: Job): Promise<Result> {
       page.once('render-process-gone', close)
       page.ipc.once('done', (_event, result: Result) => resolve(result))
       page.ipc.once('failed', (_event, error: string) => reject(new Error(error)))
-      page.send('run', project, job.command, 'at' in job ? job.at : 0)
+      const source = job.command === 'sound' || job.command === 'check' ? project : { ...project, samples: undefined }
+      page.send('run', source, job.command, 'at' in job ? job.at : 0)
     })
   } finally {
     if (job.command === 'render') job.signal.removeEventListener('abort', close)
@@ -44,21 +45,39 @@ export async function paint(project: Project, job: Job): Promise<Result> {
 
 const tool = (name: string) => existsSync('/opt/homebrew/bin/' + name) ? '/opt/homebrew/bin/' + name : name
 
-function wav(samples: Float32Array) {
+function* wav(audio: ReturnType<typeof mixSound>) {
+  const stride = audio.channels * 4
+  const bytes = audio.length * stride
   const head = Buffer.alloc(44)
   head.write('RIFF')
-  head.writeUInt32LE(36 + samples.byteLength, 4)
+  head.writeUInt32LE(36 + bytes, 4)
   head.write('WAVEfmt ', 8)
   head.writeUInt32LE(16, 16)
   head.writeUInt16LE(3, 20) // IEEE float
-  head.writeUInt16LE(1, 22)
+  head.writeUInt16LE(audio.channels, 22)
   head.writeUInt32LE(48000, 24)
-  head.writeUInt32LE(48000 * 4, 28)
-  head.writeUInt16LE(4, 32)
+  head.writeUInt32LE(48000 * stride, 28)
+  head.writeUInt16LE(stride, 32)
   head.writeUInt16LE(32, 34)
   head.write('data', 36)
-  head.writeUInt32LE(samples.byteLength, 40)
-  return Buffer.concat([head, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)])
+  head.writeUInt32LE(bytes, 40)
+  yield head
+  for (const block of audio.blocks()) {
+    const [left, right] = block
+    if (block.some(channel => channel.some(x => !Number.isFinite(x) || Math.abs(x) > 1))) {
+      throw new Error('합친 소리가 0 dBFS를 넘습니다. 소리 크기를 줄여 주세요.')
+    }
+    if (!right) {
+      yield Buffer.from(left.buffer)
+      continue
+    }
+    const pairs = new Float32Array(left.length * 2)
+    for (let i = 0; i < left.length; i++) {
+      pairs[2 * i] = left[i]
+      pairs[2 * i + 1] = right[i]
+    }
+    yield Buffer.from(pairs.buffer)
+  }
 }
 
 export async function renderVideo(project: Project, output: string, onProgress: (fraction: number) => void,
@@ -67,9 +86,7 @@ export async function renderVideo(project: Project, output: string, onProgress: 
   const { scenes, video } = project
   const cut = index === undefined ? project : { ...project, scenes: [scenes[index]], video: { ...video, scenes: [video.scenes[index]] } }
   if (!video.backgroundSound && !scenes.some(s => s.sounds?.length)) return encode(cut, output, onProgress, signal)
-  const mix = mixSound(project)
-  const audio = index === undefined ? mix : mix.subarray(sceneStart(scenes, index), sceneStart(scenes, index + 1))
-  if (audio.some(x => !Number.isFinite(x) || Math.abs(x) > 1)) throw new Error('합친 소리가 0 dBFS를 넘습니다. 소리 크기를 줄여 주세요.')
+  const audio = mixSound(project, index)
   const path = output + '.' + randomUUID() + '.wav'
   try {
     await writeFile(path, wav(audio), { flag: 'wx', signal })

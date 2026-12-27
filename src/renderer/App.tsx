@@ -94,7 +94,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   const heard = (list: Scene[]): string => JSON.stringify([view.sounds, view.video.backgroundSound, list.map((s) => [s.id, s.ms, resolveScene(s).sounds])])
   const heardNow = useMemo(() => heard(view.scenes), [view])
   const project = (list: Scene[]): Project => ({ video: view.video, scenes: list, assets: {}, comments: [], sounds: view.sounds, samples })
-  const mix = (list: Scene[]): Float32Array | null => (view.video.backgroundSound || list.some((s) => s.sounds?.length) ? mixSound(project(list)) : null)
+  const mix = (list: Scene[]) => (view.video.backgroundSound || list.some((s) => s.sounds?.length) ? mixSound(project(list)) : null)
   const starts = view.scenes.map((_, i) => sceneStart(view.scenes, i) / 48)
   const { ms, playing, seek, toggle, pause } = useTimeline({
     // 코멘트를 쓰는 동안에는 구간이 이 씬의 것이라 씬 끝에서 멈춘다.
@@ -390,7 +390,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
       <button className="wide" disabled={progress === null && (!complete || checking)} title={complete ? '' : '빈 씬이 없고 코멘트와 버전 검토를 모두 마치면 켜집니다'} onClick={exportVideo}>{progress === null ? checking && complete ? '검수 중' : outdated ? '다시 내보내기' : '내보내기' : `${Math.round(progress * 100)}% · 취소`}</button>
     </header>
     {comparing && review ? <Compare key={scene.id} before={saved} after={review} assets={assets} issues={!results[index] || !reviewIssues || !soundIssues || !reviewSound ? null : [...reviewIssues, ...reviewSound.filter((i) => i.scene === scene.id)].filter((i) => !issues[index].some((old) => old.kind === i.kind && old.items.join() === i.items.join()))}
-      length={(sound) => Math.max(0, (samples[sound]?.length ?? 0) / 48 - (view.sounds[sound]?.skip ?? 0))}
+      length={(sound) => Math.max(0, (samples[sound]?.[0].length ?? 0) / 48 - (view.sounds[sound]?.skip ?? 0))}
       listen={(version, from, loop) => listen(mix(version === '새 버전' ? reviewed : view.scenes), starts[index]! + from, [starts[index]! + loop[0], starts[index]! + loop[1]])}
       onClose={() => setComparing(false)} onApprove={() => void act(window.film.approve(scene.id)).then(() => setComparing(false))} onReject={() => void act(window.film.reject(scene.id)).then(() => setComparing(false))}
       onAgain={(text, [from, to]) => void act(window.film.reject(scene.id, { scene: scene.id, item: '', from, to, text })).then(() => { setComparing(false); setTool('코멘트') })} />

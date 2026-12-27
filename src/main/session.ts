@@ -44,7 +44,7 @@ export class Session {
   private reviews = new Map<string, { record: RunRecord; scene: Scene }>()
   private queue: Promise<unknown> = Promise.resolve()
   private lastFailure: string | null = null
-  private picked: { file: string; bytes: Buffer; samples: Float32Array } | null = null
+  private picked: { file: string; bytes: Buffer; samples: Float32Array[] } | null = null
 
   private constructor(readonly root: string, private project: Project, private hashes: Record<string, string>,
     private readonly film: { program: string; script: string }, private readonly changed: () => void) {}
@@ -81,7 +81,11 @@ export class Session {
   private get sounds(): SoundLibrary { return this.project.sounds ?? {} }
   get running(): boolean { return this.live !== null }
   /** 렌더링에 넘기는 지금 프로젝트. */
-  snapshot(): Project { return structuredClone(this.project) }
+  snapshot(): Project {
+    // 읽기 전용인 원본 파형은 긴 영상을 내보낼 때 복제하지 않는다.
+    const { samples, ...rest } = this.project
+    return { ...structuredClone(rest), samples }
+  }
 
   /** 내보낸 영상의 위치를 기준으로, 렌더링이 끝날 때까지 들어온 저장과 되돌리기까지 비교한다. */
   async changedScenes(start: Project): Promise<number[]> {
