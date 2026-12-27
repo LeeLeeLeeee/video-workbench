@@ -14,6 +14,13 @@ export function placeFace(asset: Asset, side: typeof positions[number]) {
   return { foot, flip, scale: 1 }
 }
 
+export function resizeAsset(item: AssetItem, asset: Asset, scale: number): AssetItem {
+  if (!asset?.portrait) return { ...item, scale }
+  const margin = asset.motions[BASE_POSE].foot[1] - asset.portrait.bottom
+  const [x, y] = item.foot
+  return { ...item, scale, foot: [x, y + margin * (scale - item.scale)] }
+}
+
 export function dialogue(scene: Scene, ms: number) {
   const markers = [...scene.markers ?? []].sort((a, b) => a.ms - b.ms)
   const at = Math.min(Math.round(ms), scene.ms - FRAME)

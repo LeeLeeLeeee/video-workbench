@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { frameAt, wrapText } from './draw'
 import { resolveScene } from '../shared/time'
 import type { Asset, AssetItem, Scene } from '../shared/types'
-import { caption, dialogue, express, placeFace, splitFace } from '../renderer/portrait'
+import { caption, dialogue, express, placeFace, resizeAsset, splitFace } from '../renderer/portrait'
 import { moveMarker } from '../renderer/timing'
 
 const asset: Asset = { id: 'fox', kind: 'character', revision: '', name: '여우',
@@ -15,6 +15,15 @@ test('클로즈업은 아래를 맞추고 안쪽을 본다', () => {
   expect(placeFace(asset, '왼쪽')).toMatchObject({ foot: [96,184], flip: true })
   expect(face).toMatchObject({ foot: [160,184], flip: false })
   expect(placeFace(asset, '오른쪽')).toMatchObject({ foot: [224,184], flip: false })
+})
+
+test('클로즈업 크기를 바꿔도 보이는 그림의 아래와 직접 옮긴 거리가 유지된다', () => {
+  const twice = resizeAsset(face, asset, 2)
+  expect(twice.foot).toEqual([160, 188])
+  const moved = resizeAsset({ ...twice, foot: [145, 181] }, asset, 3)
+  expect(moved.foot).toEqual([145, 185])
+  expect(resizeAsset(twice, asset, 1)).toEqual(face)
+  expect(resizeAsset(face, { ...asset, portrait: undefined }, 2).foot).toEqual(face.foot)
 })
 
 test('두 마커가 글과 표정을 함께 옮긴다', () => {

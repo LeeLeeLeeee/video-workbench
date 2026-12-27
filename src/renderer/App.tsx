@@ -10,7 +10,7 @@ import { drawOrder, layersOf } from '../shared/background'
 import type { Asset, BundleInfo, Comment, Item, Point, Project, Scene, SoundSamples, Transition } from '../shared/types'
 import { listen } from './audio'
 import { Portrait } from './PortraitPanel'
-import { caption, dialogue, placeFace, splitFace } from './portrait'
+import { caption, dialogue, placeFace, resizeAsset, splitFace } from './portrait'
 import { splitCaption } from './captionTime'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
@@ -220,7 +220,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     setMenu({ x, y, items: [
       { label: '앞으로', off: forward === scene, act: () => change(forward) },
       { label: '뒤로', off: back === scene, act: () => change(back) },
-      ...(isAsset(item) ? [1, 2, 3].map((scale) => ({ label: `크기 ${scale}배`, on: item.scale === scale, act: () => change(withItem(scene, id, (i) => ({ ...i, scale }) as Item)) })) : []),
+      ...(isAsset(item) ? [1, 2, 3].map((scale) => ({ label: `크기 ${scale}배`, on: item.scale === scale, act: () => change(withItem(scene, id, () => resizeAsset(item, assets.assets[item.asset], scale))) })) : []),
       ...(isText(item) ? [
         { label: `글자 크기 · ${item.size}px ›`, act: () => setMenu({ x, y, items:
           [...new Set([6, 9, 10, 13, 16, 20, 24, 32, item.size])].sort((a, b) => a - b)
