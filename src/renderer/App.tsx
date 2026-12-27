@@ -214,14 +214,21 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
       { label: '원래 크기', act: () => change(resizeBackground(scene, id, assets.assets, false)) },
       { label: '배경 묶음 삭제', act: () => { setSelected(''); change(removeItem(scene, id)) } }
     ] })
+    const setSize = (size: number) => change(withItem(scene, id, i => isText(i) ? { ...i, size } : i))
     const forward = reorderItem(scene, id, 1), back = reorderItem(scene, id, -1)
     const overlaps = near?.kind === '겹침' && near.items.includes(id) ? near.items : null
     setMenu({ x, y, items: [
       { label: '앞으로', off: forward === scene, act: () => change(forward) },
       { label: '뒤로', off: back === scene, act: () => change(back) },
       ...(isAsset(item) ? [1, 2, 3].map((scale) => ({ label: `크기 ${scale}배`, on: item.scale === scale, act: () => change(withItem(scene, id, (i) => ({ ...i, scale }) as Item)) })) : []),
-      ...(isText(item) ? [{ label: '글자 크게', act: () => change(withItem(scene, id, (i) => (isText(i) ? { ...i, size: i.size + 1 } : i))) },
-        { label: '글자 작게', off: item.size <= 6, act: () => change(withItem(scene, id, (i) => (isText(i) ? { ...i, size: i.size - 1 } : i))) }] : []),
+      ...(isText(item) ? [
+        { label: `글자 크기 · ${item.size}px ›`, act: () => setMenu({ x, y, items:
+          [...new Set([6, 9, 10, 13, 16, 20, 24, 32, item.size])].sort((a, b) => a - b)
+            .map(size => ({ label: `${size}px`, on: size === item.size, act: () => setSize(size) }))
+        }) },
+        { label: '글자 크게', act: () => setSize(item.size + 1) },
+        { label: '글자 작게', off: item.size <= 6, act: () => setSize(item.size - 1) }
+      ] : []),
       ...(overlaps ? [{ label: '겹침 허용', act: () => change({ ...scene, allowOverlap: [...scene.allowOverlap ?? [], [overlaps[0], overlaps[1]]] }) }] : []),
       { label: '삭제', act: () => { setSelected(''); change(removeItem(scene, id)) } }
     ] })
