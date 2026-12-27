@@ -4,7 +4,7 @@ import { corner, shift, viewAt } from '../core/motion'
 import { resolveScene } from '../shared/time'
 import type { AssetItem, Ease, Scene } from '../shared/types'
 import { seconds } from './model'
-import { movesFor, setPath, strideDistance, toggleFollow, type Move } from './movement'
+import { arrival, movesFor, setPath, strideDistance, toggleFollow, type Move } from './movement'
 import { keepEnds } from './timing'
 import type { MenuAt } from './ui'
 
@@ -22,7 +22,8 @@ export function MovePath({ scene, item, move, assets, save, pick, menu }: {
   const view = viewAt(scene, start)
   const [ox, oy] = corner(view), [dx, dy] = shift(scene, item.id, start)
   const [x, y] = [item.foot[0] + dx - ox, item.foot[1] + dy - oy]
-  const [tx, ty] = [x + move.by[0], y + move.by[1]]
+  const end = arrival(scene, move)
+  const [tx, ty] = [x + end.by[0], y + end.by[1]]
   const ghost = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const ctx = ghost.current!.getContext('2d')!
@@ -30,15 +31,15 @@ export function MovePath({ scene, item, move, assets, save, pick, menu }: {
     const now = resolveScene(scene)
     const actor = now.items.find(i => i.id === item.id)
     if (!actor || !('asset' in actor) || (!move.by[0] && !move.by[1])) return
-    const end = pose(now, actor, start + move.ms - 1, assets)
-    if (!end) return
+    const last = pose(now, actor, end.ms - 1, assets)
+    if (!last) return
     ctx.save()
     ctx.imageSmoothingEnabled = false
     ctx.translate(tx * view.k, ty * view.k)
     ctx.scale((item.flip ? -1 : 1) * item.scale * view.k, item.scale * view.k)
-    ctx.drawImage(end.cut.image, -end.motion.foot[0], -end.motion.foot[1])
+    ctx.drawImage(last.cut.image, -last.motion.foot[0], -last.motion.foot[1])
     ctx.restore()
-  }, [scene, item, move, assets, start, tx, ty, view.k])
+  }, [scene, item, move, assets, end.ms, tx, ty, view.k])
   const distance = strideDistance(scene, item, move, assets.assets)
   const options: (Ease | undefined)[] = [undefined, '가속', '감속', '부드럽게']
   const labels = (e: { currentTarget: HTMLElement }) => {

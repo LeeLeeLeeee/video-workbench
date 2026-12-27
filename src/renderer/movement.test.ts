@@ -3,7 +3,7 @@ import { corner, shift, viewAt } from '../core/motion'
 import { sceneSchema } from '../shared/schema'
 import type { AssetItem, Assets, Scene } from '../shared/types'
 import { moveItem } from './model'
-import { cameraGap, movesFor, newMove, retimeMove, setPath, strideDistance, toggleFollow } from './movement'
+import { arrival, cameraGapSteps, movesFor, newMove, retimeMove, setPath, strideDistance, toggleFollow } from './movement'
 
 const actor: AssetItem = { id: 'tol', asset: '톨', animation: '걷기', foot: [60, 150], scale: 1, speed: 1, flip: false }
 const scene: Scene = { id: 's', title: '이동', ms: 2000, items: [actor], effects: [] }
@@ -11,6 +11,11 @@ const motion = { src: '', width: 320, height: 180, foot: [160, 180] as [number, 
 const assets: Assets = {
   톨: { id: 'tol', kind: 'character', revision: '1', name: '톨', motions: { 걷기: { ...motion, strides: [3, 5] } } },
   노을: { id: 'sky', kind: 'background', revision: '1', name: '노을', motions: { 앞: motion } }
+}
+
+const finish = (scene: Scene, assets: Assets): string => {
+  const steps = cameraGapSteps(scene, assets)
+  for (;;) { const next = steps.next(); if (next.done) return next.value }
 }
 
 test('동작을 재생하는 구간으로 시작하고 보폭, 배율과 빠르기로 권장 거리를 구한다', () => {
@@ -38,6 +43,20 @@ test('기존 이동을 시간순으로 고르고 도착점, 가속과 양끝을 
   expect(first(retimeMove(to, first(to), 'from', 1400)).ms).toBe(17)
 })
 
+test('이동의 끝을 당기면 도착 마커와 거기에 붙은 효과가 함께 움직인다', () => {
+  const linked = (end: object): Scene => ({ ...scene, markers: [{ id: 'm', name: '도착', ms: 1500, endOf: 'a' }], effects: [
+    { id: 'a', effect: '이동', item: 'tol', by: [20, 0], at: { ms: 500 }, ...end } as Scene['effects'][number],
+    { id: 'h', effect: '히트스톱', item: '', at: { marker: 'm' }, ms: 100 }
+  ] })
+  for (const end of [{ ms: 1000 }, { until: { marker: 'm' } }]) {
+    const s = linked(end), next = retimeMove(s, movesFor(s, 'tol')[0]!, 'to', 1200)
+    const move = movesFor(next, 'tol')[0]!
+    expect([move.at.ms, move.ms, next.markers![0]!.ms]).toEqual([500, 700, 1200])
+    expect(next.effects[1]).toBe(s.effects[1])
+    expect(retimeMove(s, movesFor(s, 'tol')[0]!, 'from', 800).markers).toEqual(s.markers)
+  }
+})
+
 test('따라가기는 처음 구도를 유지한다. 인물 위치를 고치거나 대상을 바꿔도 카메라가 중복되지 않는다', () => {
   const other: AssetItem = { ...actor, id: 'second', foot: [200, 155] }
   const s = setPath({ ...scene, items: [actor, other] }, { ...newMove(scene, actor), by: [100, 0] })
@@ -60,9 +79,38 @@ test('기존 카메라에서 따라가기만 끄면 확대와 구도가 남는�
 
 test('가로 반복 겹은 세로가 모자란 만큼만, 고정 겹은 가로도 알린다', () => {
   const layer: AssetItem = { ...actor, id: 'bg', asset: '노을', animation: '앞', background: 'bg', depth: 1.3, foot: [160, 180] }
-  const gap = (tile: boolean, dy: number) => cameraGap(toggleFollow(setPath({ ...scene, items: [actor, { ...layer, tile }] },
+  const gap = (tile: boolean, dy: number) => finish(toggleFollow(setPath({ ...scene, items: [actor, { ...layer, tile }] },
     { ...newMove(scene, actor), ms: 1000, by: [60, dy] }), actor), assets)
   expect(gap(true, 0)).toBeFalsy()
   expect(gap(true, 10)).toContain('아래에 13px 부족')
   expect(gap(false, 0)).toContain('오른쪽에 78px 부족')
+})
+
+test('도착 모습은 겹친 다른 이동과 히트스톱까지 더한 실제 자리다', () => {
+  const s: Scene = { ...scene, ms: 4000, effects: [
+    { id: 'a', effect: '이동', item: 'tol', by: [80, 0], at: { ms: 0 }, ms: 1000 },
+    { id: 'b', effect: '이동', item: 'tol', by: [0, -30], at: { ms: 500 }, ms: 1000 },
+    { id: 'h', effect: '히트스톱', item: '', at: { ms: 700 }, ms: 300 }
+  ] }
+  for (const move of movesFor(s, 'tol')) {
+    const { ms, by } = arrival(s, move), from = shift(s, 'tol', move.at.ms)
+    expect(ms).toBeGreaterThanOrEqual(move.at.ms + 1300)
+    expect(shift(s, 'tol', ms)).toEqual([from[0] + by[0], from[1] + by[1]])
+  }
+})
+
+test('다른 카메라 위에서 따라가기를 켰다 끄면 원래 카메라가 그대로 남는다', () => {
+  const s: Scene = { ...scene, effects: [
+    { id: 'c', effect: '카메라', item: '', center: [200, 90], at: { ms: 0 }, ms: 0 },
+    { id: 'd', effect: '카메라', item: '', center: [260, 90], at: { ms: 0 }, ms: 1000 }
+  ] }
+  expect(toggleFollow(toggleFollow(s, actor), actor)).toEqual(s)
+})
+
+test('나중에 시작한 따라가기를 끄면 카메라가 닿은 때의 구도를 남긴다', () => {
+  const s: Scene = { ...scene, effects: [
+    { id: 'a', effect: '이동', item: 'tol', by: [80, 0], at: { ms: 0 }, ms: 500 },
+    { id: 'c', effect: '카메라', item: '', follow: 'tol', center: [0, -40], at: { ms: 1000 }, ms: 200 }
+  ] }
+  expect(viewAt(toggleFollow(s, actor), 1500)).toEqual(viewAt(s, 1500))
 })

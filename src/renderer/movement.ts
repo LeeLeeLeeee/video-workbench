@@ -1,8 +1,8 @@
-import { corner, shift, viewAt } from '../core/motion'
+import { corner, elapsed, shift, viewAt } from '../core/motion'
 import { resolveScene } from '../shared/time'
 import type { Assets, AssetItem, Effect, Point, ResolvedEffect, Scene } from '../shared/types'
 import { nextId } from './model'
-import { FRAME, shiftAt } from './timing'
+import { FRAME, moveMarkers, shiftAt } from './timing'
 
 export type Move = Extract<ResolvedEffect, { effect: '이동' }>
 
@@ -23,6 +23,16 @@ export function newMove(scene: Scene, item: AssetItem): Move {
     at: { ms: at }, ms: Math.max(FRAME, until - at), by: [0, 0] }
 }
 
+// 겹친 다른 이동과 히트스톱까지 더해, 이 이동이 실제로 끝나는 시각과 그때까지 움직인 거리.
+export function arrival(source: Scene, move: Move): { ms: number; by: Point } {
+  const scene = resolveScene(source), start = move.at.ms
+  let ms = start + move.ms
+  while (ms < scene.ms && elapsed(scene, start, ms) < move.ms - 0.001) ms += 1000 / 60
+  const others = { ...scene, effects: scene.effects.filter(e => e.id !== move.id) }
+  const a = shift(others, move.item, start), b = shift(others, move.item, ms)
+  return { ms, by: [move.by[0] + b[0] - a[0], move.by[1] + b[1] - a[1]] }
+}
+
 // 기존 이동의 마커와 after 연결은 숫자로 덮어쓰지 않는다.
 export function setPath(scene: Scene, move: Move): Scene {
   const { id, by, ease } = move
@@ -36,12 +46,16 @@ export function retimeMove(scene: Scene, move: Move, side: 'from' | 'to', time: 
   const a = side === 'from' ? Math.max(0, Math.min(end - FRAME, t)) : start
   const b = side === 'to' ? Math.max(a + FRAME, t) : end
   if (a === start && b === end) return scene
-  return { ...scene, effects: scene.effects.map(e => {
+  // 도착 마커는 이동의 끝을 따라간다. 거기에 붙은 소리와 효과도 함께 옮겨진다.
+  const ends = new Set(scene.markers?.filter(m => m.endOf === move.id).map(m => m.id))
+  const next = { ...scene, effects: scene.effects.map((e): Effect => {
     if (e.id !== move.id || e.effect !== '이동') return e
     const at = shiftAt(e.at, a - start)
     if (!e.until) return { ...e, at, ms: b - a }
+    if (ends.has(e.until.marker)) return { ...e, at }
     return { ...e, at, until: { ...e.until, plus: (e.until.plus ?? 0) + b - end } }
   }) }
+  return ends.size && b !== end ? moveMarkers(next, ends, b - end) : next
 }
 
 // 처음 구도를 유지한다. 이미 있는 확대나 다른 시점의 카메라는 그대로 둔다.
@@ -53,9 +67,15 @@ export function toggleFollow(scene: Scene, item: AssetItem): Scene {
     const target = scene.items.find(i => i.id === e.follow)
     if (!target || !('asset' in target)) return [e]
     const { follow: _follow, ...fixed } = e
-    const x = target.foot[0] + (e.center?.[0] ?? 0), y = target.foot[1] + (e.center?.[1] ?? 0)
+    // 카메라가 닿은 때 인물이 있던 자리의 구도를 남긴다.
+    const now = resolveScene(scene).effects.find(r => r.id === e.id)!
+    const [dx, dy] = shift(scene, target.id, now.at.ms + now.ms)
+    const x = target.foot[0] + dx + (e.center?.[0] ?? 0), y = target.foot[1] + dy + (e.center?.[1] ?? 0)
     if (!off) return [{ ...e, follow: item.id, center: [x - item.foot[0], y - item.foot[1]] }]
-    if ('ms' in e.at && !e.at.ms && !e.ms && !e.zoom && !e.cut && x === 160 && y === 90) return []
+    if ('ms' in e.at && !e.at.ms && !e.ms && !e.zoom && !e.cut) {
+      const rest = viewAt({ ...scene, effects: scene.effects.filter(o => o !== e && o.effect !== '흔들림') }, 0)
+      if (x === Math.round(rest.x) && y === Math.round(rest.y)) return []
+    }
     return [{ ...fixed, center: [x, y] }]
   })
   if (off || effects.some(e => e.effect === '카메라' && e.follow === item.id)) return { ...scene, effects }
@@ -78,14 +98,15 @@ export function strideDistance(scene: Scene, item: AssetItem, move: Move, assets
 }
 
 // 가로 반복 겹은 세로만 검사한다. 겹의 투명한 부분은 빈 가장자리가 아니다.
-export function cameraGap(source: Scene, assets: Assets) {
-  if (!source.effects.some(e => e.effect === '카메라')) return
+export function* cameraGapSteps(source: Scene, assets: Assets): Generator<void, string> {
+  if (!source.effects.some(e => e.effect === '카메라')) return ''
   const scene = resolveScene(source)
   const layers = scene.items.filter(i => 'asset' in i).filter(i => i.background !== undefined)
   const flat = scene.background && assets[scene.background]?.motions.기준그림
-  if (!layers.length && !flat) return
+  if (!layers.length && !flat) return ''
   let worst = 0, message = ''
   for (let frame = 0; frame < Math.round(scene.ms * 60 / 1000); frame++) {
+    yield
     const ms = frame * 1000 / 60
     const view = viewAt(scene, ms)
     if (flat) {

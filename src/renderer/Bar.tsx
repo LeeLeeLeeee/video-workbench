@@ -79,6 +79,7 @@ export function Bar({ move, words, portraits, onWords, scene, ms, playing, range
   const moveBar = (path: Move) => {
     const from = path.at.ms, to = from + path.ms
     const grip = (key: Side, start: number, label: string) => {
+      if (start < 0 || start > scene.ms) return null
       let next = scene
       return <>
         <b className="grip caption" aria-label={label} style={{ left: at(start) }}

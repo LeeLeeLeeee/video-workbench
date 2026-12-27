@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as Press } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
 import { drawFrame, type DrawAssets } from '../core/draw'
 import { toScene, viewAt } from '../core/motion'
 import type { Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
 import { Follow, MovePath } from './MovePath'
-import { cameraGap, movesFor, newMove, setPath, type Move } from './movement'
+import { arrival, cameraGapSteps, movesFor, newMove, setPath, type Move } from './movement'
+import { schedule } from './checks'
 import type { MenuAt } from './ui'
 import { Colors } from './Colors'
 import { Frame } from './Compare'
@@ -37,7 +38,10 @@ export function Stage({ path, pickPath, menu, scene, ms, transition, assets, too
   const [line, setLine] = useState<LineItem['line'] | null>(null)
   useEffect(() => { if (canvas.current) setBoxes(drawFrame(canvas.current, scene, Math.min(ms, scene.ms - 1), assets, transition)) }, [scene, ms, assets, transition])
 
-  const gap = useMemo(() => cameraGap(scene, assets.assets), [scene, assets])
+  const [gap, setGap] = useState('')
+  useEffect(() => setGap(''), [scene.id])
+  // 긴 씬은 오래 걸린다. 끄는 동안에는 미루고, 멈추면 나눠서 센다.
+  useEffect(() => schedule(cameraGapSteps(scene, assets.assets), setGap), [scene, assets])
   const point = (e: { clientX: number; clientY: number }): Point => {
     const { left, top } = area.current!.getBoundingClientRect()
     return [Math.round((e.clientX - left) / SCALE), Math.round((e.clientY - top) / SCALE)]
@@ -64,7 +68,9 @@ export function Stage({ path, pickPath, menu, scene, ms, transition, assets, too
     setColors(false)
     const start = point(e)
     if (path) {
-      const ghost = e.target instanceof SVGCircleElement || box && inside({ ...box, x: box.x + path.by[0] * zoom, y: box.y + path.by[1] * zoom }, start)
+      const end = arrival(scene, path).by
+      const ghost = e.target instanceof SVGCircleElement || box && inside({ ...box, x: box.x + end[0] * zoom, y: box.y + end[1] * zoom }, start)
+      if (!ghost && !(box && inside(box, start))) return
       const base = ghost ? path.by : [0, 0]
       let moved: Scene | null = null
       follow(p => {
