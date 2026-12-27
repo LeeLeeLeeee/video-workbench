@@ -109,7 +109,7 @@ aside small { color: var(--dim); text-align: center; }
 .words strong span { margin-right: 12px; }
 .words input { width: 100%; font-size: 16px; font-weight: 700; border-bottom: 1px solid var(--act); }
 .words small { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.todo { color: var(--act); } .done { } small.done { color: var(--green); background: none; } .busy { color: var(--blue); }
+.todo { color: var(--act); } .done { } small.done { color: var(--dim); background: none; } .busy { color: var(--blue); }
 .issue { height: 24px; padding: 0 8px; color: var(--bad); border-color: #6b5a24; background: none; font-size: 13px; }
 .page { height: 100%; width: 28px; padding: 0; }
 

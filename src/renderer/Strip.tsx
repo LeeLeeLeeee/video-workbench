@@ -8,7 +8,7 @@ export interface Card { scene: Scene; status: string; tone: 'todo' | 'done' | 'b
 const SHOWN = 4
 
 /** 씬이 가장 많이 보이는 때를 대표 그림으로 쓴다. */
-function Thumb({ scene, assets }: { scene: Scene; assets: DrawAssets }) {
+function Thumb({ scene, assets, cover }: { cover?: string; scene: Scene; assets: DrawAssets }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const small = canvas.current?.getContext('2d')
@@ -19,12 +19,13 @@ function Thumb({ scene, assets }: { scene: Scene; assets: DrawAssets }) {
     drawFrame(full, scene, Math.round(scene.ms * 0.7), assets)
     small.imageSmoothingQuality = 'high'
     small.drawImage(full, 0, 0, 256, 144)
-  }, [scene, assets])
+    if (cover) void window.film.cover(cover, small.canvas.toDataURL()).catch(console.error)
+  }, [scene, assets, cover])
   return <canvas ref={canvas} width={256} height={144} />
 }
 
-export function Strip({ cards, current, assets, onPick, onMenu, onMove, onRename, onIssue }: {
-  cards: Card[]; current: number; assets: DrawAssets
+export function Strip({ cover, cards, current, assets, onPick, onMenu, onMove, onRename, onIssue }: {
+  cover?: string; cards: Card[]; current: number; assets: DrawAssets
   onPick(index: number): void; onMenu(index: number, x: number, y: number): void; onMove(from: number, to: number): void
   onRename(index: number, title: string): void; onIssue(index: number): void
 }) {
@@ -42,7 +43,7 @@ export function Strip({ cards, current, assets, onPick, onMenu, onMove, onRename
         onContextMenu={(e) => { e.preventDefault(); onMenu(index, e.clientX, e.clientY) }}
         onDragStart={(e) => e.dataTransfer.setData('text/plain', String(index))} onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => { e.preventDefault(); const from = Number(e.dataTransfer.getData('text/plain')); if (from !== index) onMove(from, index) }}>
-        <Thumb scene={scene} assets={assets} />
+        <Thumb cover={index === 0 ? cover : undefined} scene={scene} assets={assets} />
         <div className="words">
           {naming === index ? <input autoFocus defaultValue={scene.title} aria-label="씬 이름" onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur()

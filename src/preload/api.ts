@@ -23,9 +23,20 @@ export interface Edit { video?: Video; scenes?: Record<string, Scene | null>; so
 export interface PickedSound { name: string; file: string; silence: number }
 export interface NewComment { scene: string; item: string; from: number; to: number; text: string }
 
+export interface Folder { parent: string; names: string[]; unavailable?: boolean }
+export interface Movie { title: string; count: number; ms: number; image: string }
+export interface Recent extends Movie { root: string; time: number; missing?: boolean }
+export interface StartInfo { folder: Folder; recent: Recent[]; home: string }
+
 export interface FilmApi {
   current(): Promise<View | null>
-  open(): Promise<View | null>
+  open(root?: string, previous?: string): Promise<View | null>
+  start(): Promise<StartInfo>
+  examples(): Promise<(Movie & { id: string })[]>
+  folder(): Promise<Folder | null>
+  create(parent: string, name: string, example: string): Promise<View>
+  cover(root: string, image: string): Promise<void>
+  forget(root: string): Promise<void>
   assets(): Promise<Assets>
   samples(): Promise<SoundSamples>
   pickSound(): Promise<PickedSound | null>

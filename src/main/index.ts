@@ -1,9 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage } from 'electron'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { bundleDirectory, listBundles } from '../core/assets'
-import { renderVideo } from '../core/render'
+import { loadProject } from '../core/files'
+import { createProject, destination, examples, History, summary } from './projects'
+import { paint, renderVideo } from '../core/render'
 import type { Edit, FilmApi, View } from '../preload/api'
 import { quiet, quietOptions } from './quietWindow'
 import { Session } from './session'
@@ -20,6 +22,22 @@ const film = { program: process.execPath, script: join(__dirname, 'film.js') }
 /** aixel이 확정한 에셋을 내보내는 곳. 읽기만 한다. */
 const library = process.env.AIXEL_LIBRARY ?? join(homedir(), 'agent-lab', 'aixel-library')
 const lastFile = (): string => join(app.getPath('userData'), 'last-project')
+
+const lastRoot = () => existsSync(lastFile()) ? readFileSync(lastFile(), 'utf8') : ''
+const history = new History(app.getPath('userData'))
+const samples = join(__dirname, 'samples')
+const defaultFolder = join(homedir(), 'Movies', '영상 작업실')
+let parent = defaultFolder
+
+async function exampleCards() {
+  return Promise.all(examples.map(async id => {
+    const project = await loadProject(join(samples, id))
+    const still = await paint(project, { command: 'still', at: Math.round(project.scenes[0].ms * .7) })
+    const image = typeof still === 'string' ? nativeImage.createFromDataURL(still).resize({ width: 256 }).toDataURL() : ''
+    return { id, title: project.video.title, ...summary(project.scenes), image }
+  }))
+}
+let cards: ReturnType<typeof exampleCards> | undefined
 
 function createWindow(): void {
   win = new BrowserWindow({
@@ -38,11 +56,18 @@ function createWindow(): void {
 
 const tell = (): void => { if (session) win?.webContents.send('view', session.view()) }
 
-async function openProject(root: string): Promise<View> {
-  if (session?.running) throw new Error('AI 작업을 멈춘 뒤 다른 프로젝트를 열어 주세요.')
-  session = await Session.open(root, film, tell)
+function canSwitch() {
+  if (session?.running || exporting) throw new Error('AI 작업이나 내보내기가 끝나면 다른 영상을 열 수 있습니다.')
+}
+
+async function openProject(root: string, previous?: string): Promise<View> {
+  canSwitch()
+  const next = await Session.open(root, film, tell)
+  const view = next.view()
   writeFileSync(lastFile(), root)
-  return session.view()
+  history.opened(view, previous)
+  session = next
+  return view
 }
 
 function need(): Session {
@@ -53,12 +78,43 @@ function need(): Session {
 const handlers: { [K in Exclude<keyof FilmApi, 'onView' | 'onExport'>]: FilmApi[K] } = {
   async current() {
     if (session) return session.view()
-    const root = process.env.FILM_PROJECT ?? (existsSync(lastFile()) ? readFileSync(lastFile(), 'utf8') : '')
+    const root = process.env.FILM_PROJECT ?? lastRoot()
     return root && existsSync(join(root, 'video.json')) ? openProject(root) : null
   },
-  async open() {
-    const picked = await dialog.showOpenDialog(win!, { title: '프로젝트 열기', properties: ['openDirectory'] })
-    return picked.filePaths[0] ? openProject(picked.filePaths[0]) : null
+  async start() {
+    const last = lastRoot()
+    const recent = history.list()
+    if (last && !recent.some(r => r.root === last)) {
+      recent.unshift({ root: last, title: basename(last), ms: 0, count: 0, image: '', time: 0, missing: !existsSync(join(last, 'video.json')) })
+    }
+    parent = last && existsSync(dirname(last)) ? dirname(last) : defaultFolder
+    return { folder: destination(parent), recent, home: homedir() }
+  },
+  examples: () => cards ??= exampleCards(),
+  async folder() {
+    const picked = await dialog.showOpenDialog(win!, { title: '저장할 폴더', properties: ['openDirectory', 'createDirectory'] })
+    if (!picked.filePaths[0]) return null
+    const folder = destination(picked.filePaths[0])
+    parent = folder.parent
+    return folder
+  },
+  async create(where, name, example) {
+    canSwitch()
+    if (where !== parent) throw new Error('저장할 폴더를 다시 골라 주세요.')
+    if (parent === defaultFolder) mkdirSync(parent, { recursive: true })
+    return openProject(createProject(samples, parent, name, example))
+  },
+  async cover(root, image) {
+    if (session?.root === root) history.cover(session.view(), image)
+  },
+  async forget(root) {
+    history.forget(root)
+    if (lastRoot() === root) rmSync(lastFile(), { force: true })
+  },
+  async open(root, previous) {
+    if (root) return openProject(root)
+    const picked = await dialog.showOpenDialog(win!, { title: previous ? '영상 다시 찾기' : '프로젝트 열기', properties: ['openDirectory'] })
+    return picked.filePaths[0] ? openProject(picked.filePaths[0], previous) : null
   },
   assets: async () => need().assets,
   samples: async () => need().samples,

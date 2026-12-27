@@ -1,0 +1,41 @@
+.start h2 { display: flex; align-items: center; gap: 8px; height: 59px; padding: 12px 40px 0; font-size: 16px; }
+.start h2 button { height: 28px; font-size: 18px; }
+.start h2 button:first-child { margin-left: auto; }
+.start section { margin: 0 40px 14px; display: grid; grid-template-columns: repeat(4, 285px); gap: 20px; color: var(--dim); }
+.start section > div { position: relative; }
+.start .movie, .start form { background: var(--panel); color: var(--fg); display: flex; flex-direction: column; padding: 10px; gap: 9px; width: 285px; height: 236px; border-radius: 9px; text-align: left; }
+.start .movie.on { background: var(--sel); }
+.start .movie img, .start .movie span { width: 100%; height: 148px; border-radius: 4px; }
+.start .movie span { display: grid; place-items: center; color: var(--act); font-size: 48px; background: #232326; border: 1px dashed #59595d; }
+.start .movie b, .start form p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.start .movie b { font-size: 16px; }
+.start small { color: var(--dim); font-size: 12px; }
+.start .movie:disabled img { opacity: .45; }
+.start .movie:disabled b { color: var(--dim); }
+.start .forget { position: absolute; right: 14px; top: 14px; height: 26px; width: 26px; padding: 0; font-size: 19px; }
+.start div:not(:hover, :focus-within) .forget { opacity: 0; }
+.start .find { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); }
+.start form { grid-column: 4; padding: 14px 16px; background: #1c1c1e; border: 1px solid var(--act); }
+.start form input { height: 38px; font-weight: bold; font-size: 20px; border-bottom: 1px solid var(--act); }
+.start form p { font-size: 13px; color: var(--dim); }
+.start form button[type=button] { align-self: start; padding: 0 10px; height: 28px; font-size: 12px; }
+.start form small { margin-top: auto; line-height: 1.5; }
+.start form strong { color: var(--bad); }
+
+.edit .guide { top: 4px; gap: 6px; font-size: 11px; color: var(--dim); }
+.guide h2 { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--fg); }
+.guide h2 b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--act); color: var(--black); }
+.guide h2 b.ready { background: var(--green); }
+.guide button { font-size: 11px; height: 32px; padding: 0; min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+.guide p { padding: 8px; border: 1px dashed var(--edge); border-radius: 5px; line-height: 1.5; }
+.guide div { display: grid; gap: 5px; }
+.guide div button { height: 51px; }
+.guide img { display: block; width: 100%; height: 32px; object-fit: cover; image-rendering: pixelated; }
+.guide .swatches { grid-template-columns: repeat(5, 1fr); }
+.guide .swatches button { height: 23px; border-radius: 4px; }
+.guide .swatches .on { outline: 2px solid var(--act); }
+.guide .objects { grid-template-columns: 1fr 1fr; }
+.guide .objects button { height: 60px; }
+.guide .objects img { height: 40px; object-fit: contain; }
+.guide small { text-align: left; font-size: 11px; }
+.guide > button:last-child { background: none; border: 0; color: var(--dim); height: 22px; }
