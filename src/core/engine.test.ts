@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test, onTestFinished } from 'vitest'
+import type { Issue } from '../shared/types'
 import { readJson, saveJson } from './files'
 
 async function tempProject() {
@@ -77,3 +78,31 @@ test('저장 중 종료된 프로세스의 잠금을 회수해 다시 저장한�
   expect((await readJson(file)).data).toEqual({ title: '다시 저장' })
   expect(await readdir(dir)).toEqual(['video.json'])
 })
+
+test('카메라가 있어도 잘린 자막과 잘린 채 멈춘 자막만 처음 잘린 시각에 알린다', async () => {
+  const cwd = await tempProject()
+  await mkdir(join(cwd, 'scenes'))
+  await saveJson(join(cwd, 'comments.json'), [], null)
+  const scenes = [{ id: 'zoom', file: 'zoom.json', transition: '컷' }]
+  await saveJson(join(cwd, 'video.json'), { title: '확대', width: 320, height: 180, fps: 60, scenes }, null)
+  const items = [
+    { id: 'fixed', x: 318, from: 250 }, { id: 'inside', x: 160 }, { id: 'slide', x: -80 },
+    { id: 'stop', x: 160 }, { id: 'hidden', x: 400 }
+  ].map(({ id, x, from }, i) => ({ id, from, text: '봄 소식', size: 12, center: [x, 25 + i * 32], color: '#ffffff' }))
+  const effects = [
+    { id: 'camera', item: '', effect: '카메라', at: { ms: 0 }, ms: 1000, zoom: 2 },
+    { id: 'in', item: 'slide', effect: '이동', at: { ms: 0 }, ms: 500, by: [240, 0] },
+    { id: 'out', item: 'slide', effect: '이동', at: { ms: 1500 }, ms: 500, by: [240, 0] },
+    { id: 'move', item: 'stop', effect: '이동', at: { ms: 500 }, ms: 1000, by: [158, 0] }
+  ]
+  await saveJson(join(cwd, 'scenes/zoom.json'), { id: 'zoom', title: '확대', ms: 2500, background: '#000000', items, effects }, null)
+  const result = spawnSync(resolve('node_modules/.bin/electron'), [resolve('out/main/film.js'), 'check'], { cwd, encoding: 'utf8', timeout: 8000 })
+  expect(result.status, result.stderr).toBe(1)
+  const issues = (JSON.parse(result.stdout) as Issue[]).filter(i => i.kind === '화면 밖')
+  expect(issues).toHaveLength(3)
+  expect(issues).toContainEqual(expect.objectContaining({ items: ['fixed'], ms: 250 }))
+  expect(issues).toContainEqual(expect.objectContaining({ items: ['hidden'], ms: 0 }))
+  const stop = issues.find(i => i.items[0] === 'stop')
+  expect(stop?.ms).toBeGreaterThan(500)
+  expect(stop?.ms).toBeLessThan(1500)
+}, 10000)

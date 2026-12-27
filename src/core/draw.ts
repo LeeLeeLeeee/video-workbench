@@ -539,12 +539,34 @@ export function* checkSceneSteps(source: Source, a: DrawAssets) {
   // Lines and background layers are meant to touch other things.
   const lines = new Set(scene.items.filter(i => 'line' in i).map(i => i.id))
   const layers = new Set(scene.items.filter(i => 'asset' in i && i.depth !== undefined).map(i => i.id))
-  // With a camera, cropping is framing.
+  // 카메라 구도와 관계없이 자막은 화면에 고정된다.
+  const captions = new Set(scene.items.filter(i => 'text' in i).map(i => i.id))
+  const readable = new Set<string>()
+  const clipped = new Map<string, { ms: number; box: Box }>()
+  const onScreen = (b: Box) => b.x < 320 && b.x + b.w > 0 && b.y < 180 && b.y + b.h > 0
   const framed = screen(scene, '카메라').length > 0
   function warn(kind: Issue['kind'], ms: number, boxes: Box[], items = boxes.map(b => b.id)) {
     const key = [kind, ...items].join('/')
     if (issues.has(key)) return
     issues.set(key, { scene: scene.id, ms: Math.round(ms), kind, boxes, items, message: [kind, ...items].join(' · ') })
+  }
+  function checkFrame(b: Box, ms: number) {
+    const { id } = b
+    const fits = b.x >= 0 && b.x + b.w <= 320 && b.y >= 0 && b.y + b.h <= 180
+    const caption = captions.has(id)
+    if (!caption && !framed && !fits) warn('화면 밖', ms, [b])
+    if (!caption) return
+    if (fits) {
+      readable.add(id)
+      clipped.delete(id)
+      return
+    }
+    // 들어오거나 나가는 동안은 기다린다. 잘린 채 멈추면 처음 잘린 프레임으로 안내한다.
+    const first = clipped.get(id) ?? { ms, box: b }
+    clipped.set(id, first)
+    if (!onScreen(b)) return
+    const moving = effectsFor(scene, id).some(e => e.effect === '이동' && ms >= e.at.ms && progress(scene, e, ms) < 1)
+    if (!moving) warn('화면 밖', first.ms, [first.box])
   }
   if (scene.background && !scene.background.startsWith('#') && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background])
   for (const i of scene.items) {
@@ -564,9 +586,9 @@ export function* checkSceneSteps(source: Source, a: DrawAssets) {
     yield
     const ms = n * 1000 / 60
     const boxes = layout(scene, ms, a, viewAt(scene, ms), ctx).filter(b => !layers.has(b.id))
-    if (!layers.size && !boxes.some(b => b.x < 320 && b.x + b.w > 0 && b.y < 180 && b.y + b.h > 0)) warn('빈 화면', ms, [])
+    if (!layers.size && !boxes.some(onScreen)) warn('빈 화면', ms, [])
     for (const [idx, b] of boxes.entries()) {
-      if (!framed && (b.x < 0 || b.x + b.w > 320 || b.y < 0 || b.y + b.h > 180)) warn('화면 밖', ms, [b])
+      checkFrame(b, ms)
       if (lines.has(b.id)) continue
       for (const c of boxes.slice(idx + 1)) {
         if (lines.has(c.id) || b.x >= c.x+c.w || c.x >= b.x+b.w || b.y >= c.y+c.h || c.y >= b.y+b.h) continue
@@ -574,6 +596,10 @@ export function* checkSceneSteps(source: Source, a: DrawAssets) {
         warn('겹침', ms, [b, c])
       }
     }
+  }
+  // 한 번도 온전히 읽을 수 없었던 자막은 이동 중이었어도 알린다.
+  for (const [id, first] of clipped) {
+    if (!readable.has(id)) warn('화면 밖', first.ms, [first.box])
   }
   return [...checkTiming(source, scene), ...issues.values()]
 }

@@ -46,7 +46,7 @@ canvas { display: block; }
 .draft { position: absolute; inset: 0; pointer-events: none; }
 .edit aside { position: absolute; right: 14px; top: 28px; width: 132px; display: grid; gap: 10px; }
 .edit .comments { max-height: 530px; display: flex; flex-direction: column; }
-.requests { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.requests { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .requests article + article { margin-top: 8px; }
 .requests small { display: block; margin-top: 6px; }
 .comments .outside, .outside small, .outside button { color: var(--bad); border-color: var(--bad); }
