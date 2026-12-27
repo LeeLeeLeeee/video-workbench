@@ -56,16 +56,23 @@ export function elapsed(source: Source, from: number, ms: number) {
   return sum
 }
 
-export function checkTiming(source: Source, scene = playbackScene(source)): Issue[] {
+export interface IssueNames {
+  items: Map<string, string>
+  effects: Map<string, string>
+  markers: Map<string, string>
+}
+
+export function checkTiming(source: Source, scene = playbackScene(source), names?: IssueNames): Issue[] {
+  const label = (id: string) => names?.effects.get(id) ?? id
   const issues: Issue[] = []
   function warn(id: string, ms: number, message: string) {
-    issues.push({ scene: scene.id, ms, kind: '시각', items: [id], boxes: [], message: id + ' · ' + message })
+    issues.push({ scene: scene.id, ms, kind: '시각', items: [id], boxes: [], message: label(id) + ' · ' + message })
   }
   const pauses = scene.effects.filter(e => e.effect === '히트스톱' || e.effect === '슬로 모션')
   pauses.sort((a, b) => a.at.ms - b.at.ms)
   let latest: Effect | undefined
   for (const e of pauses) {
-    if (latest && e.at.ms < latest.at.ms + latest.ms) warn(e.id, e.at.ms, latest.id + '와 시간 조절 구간이 겹칩니다.')
+    if (latest && e.at.ms < latest.at.ms + latest.ms) warn(e.id, e.at.ms, label(latest.id) + '와 시간 조절 구간이 겹칩니다.')
     if (!latest || e.at.ms + e.ms > latest.at.ms + latest.ms) latest = e
   }
   // elapsed is monotone, including while a hit stop holds the same pose.
@@ -82,13 +89,13 @@ export function checkTiming(source: Source, scene = playbackScene(source)): Issu
   for (const m of scene.markers ?? []) {
     if (!m.endOf) continue
     const movement = scene.effects.find(e => e.id === m.endOf)
-    if (movement) checkEnd(movement, m.ms, m.name)
+    if (movement) checkEnd(movement, m.ms, names?.markers.get(m.id) ?? m.name)
   }
   const ends = new Map(source.effects.map(e => [e.id, e.until]))
   for (const e of scene.effects) {
     if (e.at.ms < 0) warn(e.id, e.at.ms, '씬 밖에서 시작합니다.')
     const until = ends.get(e.id)
-    if (e.effect === '이동' && until && e.at.ms + e.ms <= scene.ms) checkEnd(e, e.at.ms + e.ms, until.marker)
+    if (e.effect === '이동' && until && e.at.ms + e.ms <= scene.ms) checkEnd(e, e.at.ms + e.ms, names?.markers.get(until.marker) ?? until.marker)
   }
   return issues
 }

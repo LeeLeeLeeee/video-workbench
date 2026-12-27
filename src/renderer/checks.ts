@@ -3,6 +3,36 @@ import { checkSceneSteps, type DrawAssets } from '../core/draw'
 import { checkSoundSteps } from '../core/sound'
 import type { Issue, Project, Scene } from '../shared/types'
 
+// 같은 이름이나 같은 글머리는 씬에 놓은 순서대로 번호를 붙인다.
+function numbered<T extends { id: string }>(rows: T[], label: (row: T) => string) {
+  const groups = new Map<string, string[]>()
+  for (const row of rows) {
+    const name = label(row)
+    const group = groups.get(name)
+    if (group) group.push(row.id)
+    else groups.set(name, [row.id])
+  }
+  const names = new Map<string, string>()
+  for (const [name, group] of groups) {
+    group.forEach((id, i) => names.set(id, group.length === 1 ? name : name + ' ' + (i + 1)))
+  }
+  return names
+}
+
+export function issueNames(scene: Scene) {
+  const items = numbered(scene.items, item => {
+    if ('asset' in item) return item.asset
+    if ('line' in item) return '라인'
+    const letters = [...item.text.trim().replace(/\s+/g, ' ')]
+    return '「' + letters.slice(0, 12).join('') + (letters.length > 12 ? '…」' : '」')
+  })
+  const effects = numbered(scene.effects, e => {
+    if (e.item) return items.get(e.item) + ' ' + e.effect
+    return e.effect === '입자' && e.asset ? e.asset + ' 입자' : e.effect
+  })
+  return { items, effects, markers: numbered(scene.markers ?? [], m => m.name) }
+}
+
 /** 한 프레임씩 검수하되 입력과 화면 갱신에 자주 양보한다. */
 export function schedule<T>(steps: Generator<void, T>, done: (value: T) => void, delay = 180) {
   function run() {
@@ -31,7 +61,7 @@ export function useChecks(scenes: Scene[], assets: DrawAssets, review?: Scene) {
     function* check() {
       for (const [key, scene] of todo) {
         if (cache.has(key)) continue
-        const found = yield* checkSceneSteps(scene, assets)
+        const found = yield* checkSceneSteps(scene, assets, issueNames(scene))
         cache.set(key, found)
         refresh()
         yield
@@ -47,7 +77,7 @@ export function useSoundChecks(project: Project | undefined, key: string) {
   const samples = project?.samples
   useEffect(() => {
     if (!project) return
-    return schedule(checkSoundSteps(project), issues => setChecked({ key, samples, issues }))
+    return schedule(checkSoundSteps(project, project.scenes.map(s => numbered(s.sounds ?? [], c => c.sound))), issues => setChecked({ key, samples, issues }))
   }, [key, samples])
   return checked?.key === key && checked.samples === samples ? checked.issues : undefined
 }

@@ -1,7 +1,7 @@
 import { drawOrder } from '../shared/background'
 import { playbackScene } from '../shared/time'
 import type { ResolvedItem, Assets, Box, Issue, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
-import { checkTiming, clamp, corner, curve, effectsFor, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type View } from './motion'
+import { checkTiming, clamp, corner, curve, effectsFor, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type IssueNames, type View } from './motion'
 import { INK as ink, hiddenPair, lowContrast, PAD_ALPHA } from './contrast'
 import { shade } from './shader'
 type AssetItem = Extract<ResolvedItem, { asset: string }>
@@ -532,7 +532,7 @@ export function checkScene(source: Source, a: DrawAssets): Issue[] {
   return finish(checkSceneSteps(source, a))
 }
 
-export function* checkSceneSteps(source: Source, a: DrawAssets) {
+export function* checkSceneSteps(source: Source, a: DrawAssets, names?: IssueNames) {
   const scene = playbackScene(source)
   const issues = new Map<string, Issue>()
   const ctx = ctx2d()
@@ -545,10 +545,10 @@ export function* checkSceneSteps(source: Source, a: DrawAssets) {
   const clipped = new Map<string, { ms: number; box: Box }>()
   const onScreen = (b: Box) => b.x < 320 && b.x + b.w > 0 && b.y < 180 && b.y + b.h > 0
   const framed = screen(scene, '카메라').length > 0
-  function warn(kind: Issue['kind'], ms: number, boxes: Box[], items = boxes.map(b => b.id)) {
+  function warn(kind: Issue['kind'], ms: number, boxes: Box[], items = boxes.map(b => b.id), labels = items.map(id => names?.items.get(id) ?? id)) {
     const key = [kind, ...items].join('/')
     if (issues.has(key)) return
-    issues.set(key, { scene: scene.id, ms: Math.round(ms), kind, boxes, items, message: [kind, ...items].join(' · ') })
+    issues.set(key, { scene: scene.id, ms: Math.round(ms), kind, boxes, items, message: [kind, ...labels].join(' · ') })
   }
   function checkFrame(b: Box, ms: number) {
     const { id } = b
@@ -568,7 +568,7 @@ export function* checkSceneSteps(source: Source, a: DrawAssets) {
     const moving = effectsFor(scene, id).some(e => e.effect === '이동' && ms >= e.at.ms && progress(scene, e, ms) < 1)
     if (!moving) warn('화면 밖', first.ms, [first.box])
   }
-  if (scene.background && !scene.background.startsWith('#') && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background])
+  if (scene.background && !scene.background.startsWith('#') && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background], [scene.background])
   for (const i of scene.items) {
     if ('text' in i) {
       const [low] = yield* contrastSteps(scene, i.id, a, [i])
@@ -580,7 +580,7 @@ export function* checkSceneSteps(source: Source, a: DrawAssets) {
     const item = scene.items.find(i => i.id === e.item)
     const missing = e.effect === '동작' ? item && 'asset' in item && !a.assets[item.asset]?.motions[e.animation]
       : e.effect === '입자' && e.asset && !a.assets[e.asset]
-    if (missing) warn('없는 에셋', e.at.ms, [], [e.id])
+    if (missing) warn('없는 에셋', e.at.ms, [], [e.id], [names?.effects.get(e.id) ?? e.id])
   }
   for (let n = 0; n < Math.round(scene.ms * 60 / 1000); n++) {
     yield
@@ -601,5 +601,5 @@ export function* checkSceneSteps(source: Source, a: DrawAssets) {
   for (const [id, first] of clipped) {
     if (!readable.has(id)) warn('화면 밖', first.ms, [first.box])
   }
-  return [...checkTiming(source, scene), ...issues.values()]
+  return [...checkTiming(source, scene, names), ...issues.values()]
 }

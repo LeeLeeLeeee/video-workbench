@@ -123,7 +123,7 @@ export function checkSound(project: Project): Issue[] {
   return step.value
 }
 
-export function* checkSoundSteps(project: Project) {
+export function* checkSoundSteps(project: Project, names?: Map<string, string>[]) {
   const issues: Issue[] = []
   const { scenes, sounds } = project
   function warn(index: number, ms: number, id: string, message: string) {
@@ -131,14 +131,15 @@ export function* checkSoundSteps(project: Project) {
   }
   const plan = tracks(project)
   for (const { index, ms, id, sound, data, stop } of plan.list) {
-    if (!data?.length) warn(index, ms, id, '없는 소리 또는 비어 있는 소리 · ' + sound)
-    if (ms < 0 || ms >= scenes[index].ms) warn(index, ms, id, '씬 밖에서 시작하는 소리 · ' + sound)
-    if (stop > plan.end) warn(index, ms, id, '영상 끝에서 잘리는 소리 · ' + sound)
+    const name = names?.[index].get(id) ?? sound
+    if (!data?.length) warn(index, ms, id, '없는 소리 또는 비어 있는 소리 · ' + name)
+    if (ms < 0 || ms >= scenes[index].ms) warn(index, ms, id, '씬 밖에서 시작하는 소리 · ' + name)
+    if (stop > plan.end) warn(index, ms, id, '영상 끝에서 잘리는 소리 · ' + name)
   }
   for (const [sound, info] of Object.entries(sounds ?? {})) {
     if (info.license.trim()) continue
     const first = plan.list.find(t => t.sound === sound)
-    if (first) warn(first.index, first.ms, first.id, '허락 조건이 비어 있습니다. ' + sound)
+    if (first) warn(first.index, first.ms, first.id, '허락 조건이 비어 있습니다. ' + (names?.[first.index].get(first.id) ?? sound))
   }
   if (!plan.list.length) return issues
   for (const [i, scene] of scenes.entries()) {
