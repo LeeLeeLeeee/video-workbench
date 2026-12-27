@@ -199,7 +199,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
       } },
       { label: '삭제', off: view.scenes.length === 1 || busy(row.id), act: () =>
         void save({ video: { ...view.video, scenes: view.video.scenes.filter((s) => s.id !== row.id) }, scenes: { [row.id]: null } }).then((ok) => { if (ok && row.id === sceneId) setSceneId(ids[i === 0 ? 1 : i - 1]) }) },
-      ...TRANSITIONS.map((transition) => ({ label: `트랜지션 · ${transition}`, on: row.transition === transition, off: !next,
+      ...TRANSITIONS.map((transition) => ({ label: `${next ? '트랜지션' : '끝맺음'} · ${transition}`, on: row.transition === transition,
         act: () => void save({ video: { ...view.video, scenes: view.video.scenes.map((s) => (s.id === row.id ? { ...s, transition } : s)) } }) }))
     ] })
   }
