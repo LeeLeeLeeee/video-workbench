@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { drawOrder, layersOf } from '../shared/background'
+import { sceneSchema } from '../shared/schema'
 import type { Asset, AssetItem, Scene } from '../shared/types'
 import { checkBackgroundEdit, promptFor } from '../main/session'
 import { splitFace } from '../renderer/portrait'
@@ -102,4 +103,14 @@ test('첫 겹이 사라진 묶음도 합칠 때 앞 씬과 이름이 겹치지 �
   const other = merged.items.at(-1)!
   expect(layersOf(merged, other.id).map(i => i.animation)).toEqual(['hill', 'grass'])
   expect(layersOf(merged, 'bg')).toHaveLength(3)
+})
+
+test('큰 배경은 한 화면을 채우고 옆으로 긴 배경은 끝까지 움직일 수 있다', () => {
+  for (const [width, height, scale, x] of [[1672, 941, 320 / 1672, 160], [1920, 540, 1 / 3, 320], [640, 180, 1, 320]]) {
+    const picture = { ...motion, width, height, foot: [width / 2, height] as [number, number] }
+    const scene = placeBackground(empty, { ...field, layers: undefined, motions: { 기준그림: picture } }, 'bg')
+    expect(sceneSchema.parse(scene).items[0]).toMatchObject({ scale, foot: [x, 180] })
+  }
+  expect(layersOf(bg, 'bg').map(i => i.scale)).toEqual([2 / 3, 2 / 3, 2 / 3])
+  expect(sceneSchema.safeParse({ ...empty, items: [{ ...face, scale: 0.5 }] }).success).toBe(false)
 })

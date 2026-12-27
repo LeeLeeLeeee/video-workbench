@@ -14,10 +14,10 @@ const base = { id, from: boundary, to: boundary }
 const item = z.union([
   z.strictObject({
     ...base, asset: name, animation: name, speed: z.number().positive(),
-    flip: z.boolean(), scale: z.int().positive(), foot: point,
+    flip: z.boolean(), scale: z.number().positive(), foot: point,
     play: z.tuple([ms, ms]).refine(([a, b]) => a < b).optional(),
     depth: z.number().min(0).max(4).optional(), tile: z.boolean().optional(), background: id.optional()
-  }),
+  }).refine(i => Number.isSafeInteger(i.scale) || (i.background && i.scale < 1), '배경만 1배보다 작게 놓을 수 있습니다.'),
   z.strictObject({ ...base, text: name, wrap: z.int().positive().optional(), center: point, size: z.int().positive(), color: color.optional(),
     edge: z.strictObject({ kind: z.enum(['테두리', '받침']), color }).optional() }),
   z.strictObject({ ...base, line: z.array(point).min(2), color })

@@ -44,9 +44,12 @@ export function placeBackground(scene: Scene, asset: Asset, id: string, assets: 
     const motion = asset.motions[layer.id]
     const key = used.has(id) ? nextId(used, 'bg') : id
     used.add(key)
+    // 화면을 채우되, 옆으로 긴 그림은 카메라가 이동할 여백을 남긴다.
+    const scale = Math.min(1, Math.max(320 / motion.width, 180 / motion.height))
+    const foot: Point = [Math.round(motion.foot[0] * scale), 180 - Math.round((motion.height - motion.foot[1]) * scale)]
     const items = layer.front ? front : back
-    items.push({ id: key, asset: asset.name, background: id, animation: layer.id, scale: 1, flip: false, speed: 1,
-      depth: layer.speed, tile: layer.repeat === 'x', foot: [motion.foot[0], 180 - motion.height + motion.foot[1]] })
+    items.push({ id: key, asset: asset.name, background: id, animation: layer.id, scale, flip: false, speed: 1,
+      depth: layer.speed, tile: layer.repeat === 'x', foot })
   }
   return { ...scene, items: drawOrder([...back, ...scene.items, ...front], { ...assets, [asset.name]: asset }) }
 }

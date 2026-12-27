@@ -308,7 +308,7 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
         push(id, x + left, y + top, Math.ceil(Math.max(...cx)) - left, Math.ceil(Math.max(...cy)) - top)
       } else push(id, x + xs[0] * k, y + ys[0] * k, (xs[1] - xs[0]) * k, (ys[1] - ys[0]) * k)
       if (!small) continue
-      const step = width * k
+      const step = Math.max(1, Math.round(width * k))
       const first = item.tile ? x - Math.ceil((x + step) / step) * step : x
       for (let at = first; at === first || (item.tile && at < v.w + step); at += step) {
         sprite(small, a.scratch, cut, foot, at, y, item.flip, k, s)
