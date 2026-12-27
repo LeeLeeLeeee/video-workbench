@@ -25,9 +25,10 @@ export interface FilmApi {
   open(): Promise<View | null>
   assets(): Promise<Assets>
   edit(edit: Edit): Promise<void>
-  undo(): Promise<void>
+  undo(): Promise<boolean>
   bundles(): Promise<BundleInfo[]>
   addAsset(bundle: string): Promise<string>
+  replaceAsset(name: string, id: string, revision: string): Promise<void>
   addComment(comment: NewComment): Promise<void>
   removeComment(id: string): Promise<void>
   send(scene: string, tool: AgentTool): Promise<void>

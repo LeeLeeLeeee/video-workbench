@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { listBundles } from '../core/assets'
 import { renderVideo } from '../core/render'
 import type { Edit, FilmApi, View } from '../preload/api'
@@ -64,6 +65,7 @@ const handlers: { [K in Exclude<keyof FilmApi, 'onView' | 'onExport'>]: FilmApi[
   edit: (edit: Edit) => need().edit(edit),
   undo: () => need().undo(),
   bundles: () => listBundles(library),
+  replaceAsset: (name, id, revision) => need().replaceAsset(name, join(library, 'exports', z.uuid().parse(id)), revision),
   async addAsset(id) {
     const bundle = (await listBundles(library)).find((b) => b.id === id)
     if (!bundle) throw new Error('aixel 라이브러리에 없는 에셋입니다.')

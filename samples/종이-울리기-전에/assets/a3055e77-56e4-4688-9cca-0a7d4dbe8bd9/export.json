@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "libraryId": "0c1ad304-2653-4fe3-9201-1acc614b1992",
+  "assetId": "a3055e77-56e4-4688-9cca-0a7d4dbe8bd9",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T03:38:38.921Z",
+  "kind": "effect",
+  "name": "톱니 부품",
+  "motions": {},
+  "files": {
+    "asset.json": "c4bf5239b20c1c4d27991af7c37fafad789e30f61761024b0b390218ceb9e476",
+    "sheet.png": "96967c7c1a59357e9e694d8a764c6e0905673da19b6a87334266031f83cb4bd0",
+    "effect.json": "e66dcd5dc123e4857661843f8df2cef578cf75e0cb29d75ae4aac3f69879be8a"
+  },
+  "profile": {
+    "gameId": "8f2ca8d6-8b4c-4bc3-a44c-77b691cf7402",
+    "version": 1
+  },
+  "rig": {
+    "body": null,
+    "weaponPart": false,
+    "hasPartRig": false
+  }
+}

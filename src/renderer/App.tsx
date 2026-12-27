@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { checkScene, prepareAssets, type DrawAssets } from '../core/draw'
 import { toScene } from '../core/motion'
 import type { AgentTool, Edit, View } from '../preload/api'
-import type { BundleInfo, Comment, Issue, Item, Point, Scene, Transition } from '../shared/types'
+import { replacementProblems } from '../shared/replacement'
+import type { Asset, BundleInfo, Comment, Issue, Item, Point, Scene, Transition } from '../shared/types'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
 import { BASE_POSE, commentRange, isAsset, isText, itemName, mergeScenes, moveItem, moveScene, nextId, removeItem, reorderItem, seconds, setAnimation, setLength, withItem } from './model'
@@ -70,19 +71,19 @@ function Editor({ view, assets, onOpen, onAssets }: { view: View; assets: DrawAs
     }
   }, [])
   const save = useCallback((edit: Edit) => act(window.film.edit(edit)).finally(() => setDraft(null)), [act])
+  const undo = () => act(window.film.undo().then(changed => changed ? onAssets() : undefined))
   const change = (next: Scene): void => { if (next !== saved) { setDraft(next); void save({ scenes: { [next.id]: next } }) } }
 
   // ---------- 자동 검수 ----------
-  const cache = useRef(new Map<string, Issue[]>())
-  useEffect(() => cache.current.clear(), [assets])
+  const cache = useMemo(() => new Map<string, Issue[]>(), [assets])
   const check = useCallback((s: Scene): Issue[] => {
     const key = JSON.stringify(s)
-    const known = cache.current.get(key)
+    const known = cache.get(key)
     if (known) return known
     const found = checkScene(s, assets)
-    cache.current.set(key, found)
+    cache.set(key, found)
     return found
-  }, [assets])
+  }, [assets, cache])
   const issues = useMemo(() => Object.fromEntries(view.scenes.map((s) => [s.id, check(s)])), [view.scenes, check])
   const near = playing ? undefined : issues[scene.id].find((i) => Math.abs(i.ms - ms) <= 250)
 
@@ -216,7 +217,7 @@ function Editor({ view, assets, onOpen, onAssets }: { view: View; assets: DrawAs
     if (e.target instanceof HTMLInputElement || menu || comparing && review) return
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
     if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); toggle() }
-    else if (e.key === 'z' && e.metaKey) void act(window.film.undo())
+    else if (e.key === 'z' && e.metaKey) void undo()
     else if (e.key === 'Escape') { setSelected(''); useTool('선택') }
     else if (locked || !selected || range) return
     else if (step) { e.preventDefault(); change(moveItem(scene, selected, step[0], step[1])) }
@@ -237,7 +238,7 @@ function Editor({ view, assets, onOpen, onAssets }: { view: View; assets: DrawAs
         <button disabled={view.run.stopping} onClick={() => void act(window.film.stop())}>멈추기</button></>
         : notice && <p className="notice" role="alert" title={notice}>{notice}</p>}
       <span className="saved">{draft ? '저장 중' : '저장됨'}</span>
-      <button disabled={!view.canUndo} onClick={() => void act(window.film.undo())}>되돌리기</button>
+      <button disabled={!view.canUndo} onClick={() => void undo()}>되돌리기</button>
       <button className="wide" disabled={progress === null && !complete} title={complete ? '' : '모든 씬이 완료면 켜집니다'} onClick={exportVideo}>{progress === null ? '내보내기' : `${Math.round(progress * 100)}% · 취소`}</button>
     </header>
     {comparing && review ? <Compare key={scene.id} before={saved} after={review} assets={assets} issues={check(review).filter((i) => !issues[scene.id].some((old) => old.kind === i.kind && old.items.join() === i.items.join()))}
@@ -251,7 +252,11 @@ function Editor({ view, assets, onOpen, onAssets }: { view: View; assets: DrawAs
             if (text !== undefined) change(withItem(scene, editing, (i) => (isText(i) && i.text !== text ? { ...i, text } : i)))
             setEditing(id)
           }} />
-        {tool === '에셋 추가' && <Assets assets={assets} onPick={addAsset} onImport={async (bundle) => {
+        {tool === '에셋 추가' && <Assets assets={assets} scenes={view.scenes} onPick={addAsset} onReplaced={async name => {
+          await onAssets()
+          useTool('선택')
+          setNotice(`‘${name}’ 에셋을 새 판으로 교체했습니다.`)
+        }} onImport={async (bundle) => {
           let name = ''
           if (await act(window.film.addAsset(bundle.id).then((n) => { name = n }))) { await onAssets(); addAsset(name) }
         }} />}
@@ -286,8 +291,9 @@ function Minutes({ since }: { since: string }) {
 }
 
 /** 프로젝트에 있는 에셋을 먼저, 이어서 aixel에서 내보낸 묶음을 보인다. */
-function Assets({ assets, onPick, onImport }: { assets: DrawAssets; onPick(name: string): void; onImport(bundle: BundleInfo): void }) {
+function Assets({ assets, scenes, onPick, onImport, onReplaced }: { assets: DrawAssets; scenes: Scene[]; onPick(name: string): void; onImport(bundle: BundleInfo): void; onReplaced(name: string): Promise<void> }) {
   const [bundles, setBundles] = useState<BundleInfo[]>([])
+  const [choices, setChoices] = useState<BundleInfo[]>([])
   const [page, setPage] = useState(0)
   useEffect(() => { window.film.bundles().then(setBundles, () => setBundles([])) }, [])
   // 화면을 다 덮는 배경은 항목으로 놓지 않는다.
@@ -296,8 +302,53 @@ function Assets({ assets, onPick, onImport }: { assets: DrawAssets; onPick(name:
   const all = [...own, ...more]
   const pages = Math.ceil(all.length / PER_PAGE)
   return <section className="assets" aria-label="에셋 고르기">
-    {all.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((a) => <button key={a.key} title={a.name} onClick={a.act}>
-      <span style={{ backgroundImage: `url("${a.motion ? a.motion.src : 'src' in a ? a.src : ''}")`, ...(a.motion && { width: a.motion.width, height: a.motion.height, backgroundSize: 'auto 100%' }) }} />{a.name}</button>)}
+    {all.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(a => {
+      const versions = a.motion ? bundles.filter(b => b.name === a.name && b.revision !== assets.assets[a.name].revision) : []
+      return <div key={a.key}>
+        <button title={a.name} onClick={a.act}>
+          <span style={{ backgroundImage: `url("${a.motion ? a.motion.src : 'src' in a ? a.src : ''}")`, ...(a.motion && { width: a.motion.width, height: a.motion.height, backgroundSize: 'auto 100%' }) }} />{a.name}</button>
+        {versions.length > 0 && <button className="replace" onClick={() => setChoices(versions)}>새 판으로 교체</button>}
+      </div>
+    })}
+    {choices.length > 0 && <Replacement current={assets.assets[choices[0].name]} choices={choices} scenes={scenes} cancel={() => setChoices([])} done={onReplaced} />}
     {pages > 1 && <footer><button disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button><button disabled={page === pages - 1} onClick={() => setPage(page + 1)}>›</button></footer>}
   </section>
+}
+
+function Replacement({ current, choices, scenes, cancel, done }: {
+  current: Asset; choices: BundleInfo[]; scenes: Scene[]; cancel(): void; done(name: string): Promise<void>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [index, setIndex] = useState(0)
+  const next = choices[index]
+  const problems = replacementProblems(current, next, scenes)
+  useEffect(() => { dialog.current?.showModal() }, [])
+  async function confirm() {
+    setBusy(true)
+    try {
+      await window.film.replaceAsset(current.name, next.id, next.revision)
+      await done(current.name)
+    } catch (e) {
+      setError(message(e))
+      setBusy(false)
+    }
+  }
+  return <dialog className="replacement" ref={dialog} aria-labelledby="replace-title"
+    onKeyDown={e => e.stopPropagation()} onCancel={e => busy ? e.preventDefault() : cancel()}>
+    <h2 id="replace-title">{current.name} · 새 판으로 교체</h2>
+    {choices.length > 1 && <select aria-label="새 묶음" disabled={busy} value={index} onChange={e => { setIndex(Number(e.target.value)); setError('') }}>
+      {choices.map((b, i) => <option key={b.id} value={i}>{b.name} · {b.id}</option>)}
+    </select>}
+    <div>
+      <figure><img src={current.motions[BASE_POSE].src} alt="지금 그림" /><figcaption>지금 그림</figcaption></figure>
+      <figure><img src={next.preview} alt="새 그림" /><figcaption>새 그림</figcaption></figure>
+    </div>
+    {problems.map(p => <p role="alert" key={p}>{p}</p>)}
+    {error && <p role="alert">{error}</p>}
+    {!problems.length && !error && <p>이 에셋을 쓰는 모든 씬에 적용됩니다. 되돌리기로 복구할 수 있습니다.</p>}
+    <footer><button disabled={busy} onClick={cancel}>취소</button>
+      <button className="main" disabled={busy || problems.length > 0} onClick={confirm}>교체하기</button></footer>
+  </dialog>
 }

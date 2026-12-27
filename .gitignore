@@ -3,3 +3,4 @@ out/
 test-results/
 .DS_Store
 *.mp4
+.previous-*/

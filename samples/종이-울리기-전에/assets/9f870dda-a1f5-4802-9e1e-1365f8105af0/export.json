@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "libraryId": "0c1ad304-2653-4fe3-9201-1acc614b1992",
+  "assetId": "9f870dda-a1f5-4802-9e1e-1365f8105af0",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T03:39:04.218Z",
+  "kind": "effect",
+  "name": "몸체 부품",
+  "motions": {},
+  "files": {
+    "asset.json": "13284289a1cfe5d559f4d28b1f490f6bbd6fcef76ad438eed78384690b79c927",
+    "sheet.png": "3e94c843d45f66f69da7dd6df458358e44bfdc2b785951134d45cb805af9d043",
+    "effect.json": "1ee12480d83d0b541c58e350d622558c060adcdd82a8f667f2ed4582e819afcf"
+  },
+  "profile": {
+    "gameId": "8f2ca8d6-8b4c-4bc3-a44c-77b691cf7402",
+    "version": 1
+  },
+  "rig": {
+    "body": null,
+    "weaponPart": false,
+    "hasPartRig": false
+  }
+}

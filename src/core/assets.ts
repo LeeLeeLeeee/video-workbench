@@ -1,8 +1,10 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { Asset, Assets, BundleInfo, Motion, Point } from '../shared/types'
+import { replacementProblems } from '../shared/replacement'
+import type { Asset, Assets, BundleInfo, Motion, Point, Scene } from '../shared/types'
 
 const manifest = z.object({
   version: z.int().min(1).max(4), name: z.string().min(1), assetId: z.uuid(),
@@ -14,7 +16,7 @@ const point = z.tuple([z.int(), z.int()])
 const sheet = z.object({
   frameCount: positive, frameWidth: positive, frameHeight: positive,
   durations: z.array(positive).optional(), loop: z.boolean().optional(),
-  directionGroundY: z.int().optional(), partRig: z.object({ groundY: z.int() }).optional(),
+  directionGroundY: z.int().optional(), partRig: z.object({ groundY: z.int().optional() }).optional(),
   anchor: z.object({ x: z.int(), y: z.int() }).optional()
 })
 
@@ -36,6 +38,7 @@ async function readBundle(dir: string) {
   }
   function json(name: string): unknown { return JSON.parse(read(name).toString()) }
   const motions: Record<string, Motion> = Object.create(null)
+  const missingLoop: string[] = []
   function add(name: string, file: string, m?: z.infer<typeof sheet>, foot?: Point) {
     const bytes = read(file)
     const width = m?.frameWidth ?? bytes.readUInt32BE(16)
@@ -44,9 +47,10 @@ async function readBundle(dir: string) {
     if (!bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ||
       width * count !== bytes.readUInt32BE(16) || height !== bytes.readUInt32BE(20) ||
       !width || !height || (m?.durations && m.durations.length !== count)) throw new Error(file + '의 크기나 컷 수가 다릅니다.')
+    if (m && count > 1 && m.loop === undefined) missingLoop.push(name)
     const durations = m?.durations ?? Array<number>(count).fill(100)
     motions[name] = {
-      width, height, durations, loop: m?.loop ?? true, src: 'data:image/png;base64,' + bytes.toString('base64'),
+      width, height, durations, loop: m?.loop ?? count > 1, src: 'data:image/png;base64,' + bytes.toString('base64'),
       foot: foot ?? (m?.anchor ? [m.anchor.x, m.anchor.y] : [Math.floor(width / 2), m?.directionGroundY ?? m?.partRig?.groundY ?? height])
     }
   }
@@ -64,8 +68,11 @@ async function readBundle(dir: string) {
   }
   if (!motions.기준그림) throw new Error('기준 그림이 없습니다.')
   files.set('export.json', raw)
-  const asset: Asset = { name: meta.name, motions }
-  return { id: meta.assetId, asset, files }
+  const revision = createHash('sha256').update(raw).digest('hex')
+  const asset: Asset = { id: meta.assetId, name: meta.name, kind: meta.kind, revision, motions }
+  const info: BundleInfo = { id: asset.id, name: asset.name, kind: asset.kind, revision, missingLoop,
+    preview: motions.기준그림.src, animations: Object.keys(motions) }
+  return { asset, info, files }
 }
 
 async function folders(dir: string) {
@@ -77,8 +84,7 @@ export async function listBundles(libraryRoot: string): Promise<BundleInfo[]> {
   const result: BundleInfo[] = []
   for (const dir of await folders(join(libraryRoot, 'exports'))) {
     try {
-      const { id, asset } = await readBundle(dir)
-      result.push({ id, name: asset.name, preview: asset.motions.기준그림.src, animations: Object.keys(asset.motions) })
+      result.push((await readBundle(dir)).info)
     } catch {
       // Omit unsupported formats (e.g. maps and layered effects) and incomplete exports.
     }
@@ -96,16 +102,67 @@ export async function loadAssets(root: string): Promise<Assets> {
   return assets
 }
 
-export async function importBundle(root: string, bundleDir: string): Promise<Asset> {
-  const { id, asset, files } = await readBundle(bundleDir)
-  const dir = join(root, 'assets')
-  await mkdir(dir, { recursive: true })
-  if ((await loadAssets(root))[asset.name]) throw new Error('이미 있는 에셋입니다. ' + asset.name)
+async function stage(dir: string, files: Map<string, Buffer>) {
   const temp = await mkdtemp(join(dir, '.import-'))
   try {
     for (const [name, bytes] of files) await writeFile(join(temp, name), bytes)
-    await rename(temp, join(dir, id))
+    return temp
+  } catch (error) {
+    await rm(temp, { recursive: true, force: true })
+    throw error
+  }
+}
+
+export async function importBundle(root: string, bundleDir: string): Promise<Asset> {
+  const { asset, files } = await readBundle(bundleDir)
+  const dir = join(root, 'assets')
+  await mkdir(dir, { recursive: true })
+  if ((await loadAssets(root))[asset.name]) throw new Error('이미 있는 에셋입니다. ' + asset.name)
+  const temp = await stage(dir, files)
+  try {
+    await rename(temp, join(dir, asset.id))
     return asset
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+}
+
+// 교체와 되돌리기 모두 원래 폴더를 보관한 뒤, 설치한 묶음을 다시 읽어 확인한다.
+async function swap(root: string, current: Asset, next: Asset, source: string, backup: string) {
+  const from = join(root, 'assets', current.id)
+  const to = join(root, 'assets', next.id)
+  if (from !== to && existsSync(to)) throw new Error('다른 에셋이 이미 이 번호를 씁니다.')
+  if ((await readBundle(from)).asset.revision !== current.revision) throw new Error('프로젝트 에셋이 바뀌었습니다. 다시 열어 주세요.')
+  await rename(from, backup)
+  let installed = false
+  try {
+    await rename(source, to)
+    installed = true
+    const assets = await loadAssets(root)
+    if (assets[next.name]?.revision !== next.revision) throw new Error('교체한 묶음을 확인할 수 없습니다.')
+    return assets
+  } catch (error) {
+    if (installed) await rename(to, source)
+    await rename(backup, from)
+    throw error
+  }
+}
+
+export async function replaceBundle(root: string, current: Asset, scenes: Scene[], bundleDir: string, revision: string) {
+  const { asset, info, files } = await readBundle(bundleDir)
+  if (info.revision !== revision) throw new Error('미리 본 묶음이 바뀌었습니다. 다시 골라 주세요.')
+  const problems = replacementProblems(current, info, scenes)
+  if (problems.length) throw new Error(problems.join('\n'))
+  const dir = join(root, 'assets')
+  const temp = await stage(dir, files)
+  const backup = join(dir, '.previous-' + randomUUID())
+  try {
+    const assets = await swap(root, current, asset, temp, backup)
+    return { assets, async restore() {
+      const restored = await swap(root, asset, current, backup, temp)
+      await rm(temp, { recursive: true, force: true })
+      return restored
+    } }
   } finally {
     await rm(temp, { recursive: true, force: true })
   }

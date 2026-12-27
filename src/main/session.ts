@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { importBundle } from '../core/assets'
+import { importBundle, replaceBundle } from '../core/assets'
 import { loadProject, readJson, saveJson } from '../core/files'
 import { commentsSchema, sceneSchema, videoSchema } from '../shared/schema'
 import type { Comment, Project, Scene, Video } from '../shared/types'
@@ -25,7 +25,7 @@ interface RunRecord {
 }
 
 /** 되돌리기 한 번. 고치기 전의 내용이고, null은 없던 파일이다. */
-interface Undo { files: Record<string, unknown>; review?: string }
+interface Undo { files: Record<string, unknown>; review?: string; restore?: () => Promise<Project['assets']> }
 
 /** 실행 사본에 넣는 것. runs/와 뽑은 영상은 넣지 않는다. */
 const COPIED = ['AGENTS.md', 'CLAUDE.md', 'video.json', 'script.json', 'comments.json', 'scenes', 'assets']
@@ -93,10 +93,16 @@ export class Session {
     })
   }
 
-  undo(): Promise<void> {
+  /** 에셋을 복구했을 때만 화면의 그림을 다시 읽는다. */
+  undo(): Promise<boolean> {
     return this.serial(async () => {
       const last = this.undos.at(-1)
-      if (!last) return
+      if (!last) return false
+      if (last.restore) {
+        this.project.assets = await last.restore()
+        this.undos.pop()
+        return true
+      }
       for (const { id, file } of this.project.video.scenes) if (`scenes/${file}` in last.files) this.assertFree(id)
       await this.write(last.files)
       this.undos.pop()
@@ -106,6 +112,7 @@ export class Session {
         await this.setComments(record.comments, '검토')
         this.reviews.set(record.scene, { record, scene: await this.readWork(record) })
       }
+      return false
     })
   }
 
@@ -114,6 +121,17 @@ export class Session {
       const asset = await importBundle(this.root, bundle)
       this.project.assets = { ...this.project.assets, [asset.name]: asset }
       return asset.name
+    })
+  }
+
+  replaceAsset(name: string, bundle: string, revision: string): Promise<void> {
+    return this.serial(async () => {
+      const current = this.assets[name]
+      if (!current) throw new Error('교체할 에셋이 없습니다.')
+      const scenes = [...this.project.scenes, ...[...this.reviews.values()].map(r => r.scene)]
+      const { assets, restore } = await replaceBundle(this.root, current, scenes, bundle, revision)
+      this.project.assets = assets
+      this.undos = [...this.undos, { files: {}, restore }].slice(-HISTORY_LIMIT)
     })
   }
 

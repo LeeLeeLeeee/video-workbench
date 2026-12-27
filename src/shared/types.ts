@@ -110,6 +110,9 @@ export interface Motion {
   foot: Point
 }
 export interface Asset {
+  id: string
+  kind: string
+  revision: string
   name: string
   motions: Record<string, Motion>
 }
@@ -132,6 +135,9 @@ export interface Issue {
 
 export interface BundleInfo {
   id: string
+  kind: string
+  revision: string
+  missingLoop: string[]
   name: string
   preview: string
   animations: string[]

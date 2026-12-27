@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "libraryId": "0c1ad304-2653-4fe3-9201-1acc614b1992",
+  "assetId": "a781e87f-d829-4738-8f40-7aa4f1478318",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T03:39:33.290Z",
+  "kind": "effect",
+  "name": "종 부품",
+  "motions": {},
+  "files": {
+    "asset.json": "312fb3c8b799a33328f85a1b5b9e22be382771064b5d714b23b4d7991f830450",
+    "sheet.png": "2a7172da9ebd51231d72de719f1eb2b5fe58de1c9fbbe0275b44f44e8343cef9",
+    "effect.json": "a05cb67c5b7dcbf7dab1c2b65f33daf3253d1d4b717ead8b5bb3dfbb70af4be2"
+  },
+  "profile": {
+    "gameId": "8f2ca8d6-8b4c-4bc3-a44c-77b691cf7402",
+    "version": 1
+  },
+  "rig": {
+    "body": null,
+    "weaponPart": false,
+    "hasPartRig": false
+  }
+}

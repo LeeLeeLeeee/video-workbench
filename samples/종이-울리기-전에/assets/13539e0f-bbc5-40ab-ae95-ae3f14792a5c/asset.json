@@ -1,0 +1,2449 @@
+{
+  "version": 1,
+  "kind": "character",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 1,
+      "partRig": {
+        "version": 1,
+        "groundY": 62,
+        "weapon": {
+          "partId": "weapon",
+          "tipId": "weapon"
+        },
+        "frames": [
+          {
+            "parts": [
+              {
+                "id": "arm_l_up",
+                "name": "왼 위팔",
+                "box": {
+                  "x": 31,
+                  "y": 27,
+                  "width": 3,
+                  "height": 8
+                },
+                "pivot": [
+                  30,
+                  26
+                ]
+              },
+              {
+                "id": "arm_l_lo",
+                "name": "왼 아래팔",
+                "box": {
+                  "x": 25,
+                  "y": 34,
+                  "width": 11,
+                  "height": 11
+                },
+                "pivot": [
+                  28,
+                  34
+                ]
+              },
+              {
+                "id": "hand_l",
+                "name": "왼 손",
+                "box": {
+                  "x": 25,
+                  "y": 41,
+                  "width": 2,
+                  "height": 3
+                },
+                "pivot": [
+                  28,
+                  42
+                ],
+                "tips": {
+                  "hand_l": [
+                    35,
+                    40
+                  ]
+                }
+              },
+              {
+                "id": "leg_l_up",
+                "name": "왼 허벅지",
+                "box": {
+                  "x": 29,
+                  "y": 40,
+                  "width": 7,
+                  "height": 12
+                },
+                "pivot": [
+                  30,
+                  40
+                ]
+              },
+              {
+                "id": "leg_l_lo",
+                "name": "왼 정강이",
+                "box": {
+                  "x": 31,
+                  "y": 49,
+                  "width": 6,
+                  "height": 14
+                },
+                "pivot": [
+                  32,
+                  51
+                ]
+              },
+              {
+                "id": "foot_l",
+                "name": "왼 발",
+                "box": {
+                  "x": 32,
+                  "y": 59,
+                  "width": 7,
+                  "height": 4
+                },
+                "pivot": [
+                  33,
+                  60
+                ],
+                "tips": {
+                  "foot_l": [
+                    37,
+                    61
+                  ]
+                }
+              },
+              {
+                "id": "pelvis",
+                "name": "골반",
+                "box": {
+                  "x": 27,
+                  "y": 37,
+                  "width": 9,
+                  "height": 10
+                },
+                "pivot": [
+                  30,
+                  40
+                ]
+              },
+              {
+                "id": "torso",
+                "name": "몸통",
+                "box": {
+                  "x": 24,
+                  "y": 22,
+                  "width": 12,
+                  "height": 23
+                },
+                "pivot": [
+                  30,
+                  38
+                ]
+              },
+              {
+                "id": "neck",
+                "name": "목",
+                "box": {
+                  "x": 25,
+                  "y": 17,
+                  "width": 12,
+                  "height": 13
+                },
+                "pivot": [
+                  30,
+                  24
+                ]
+              },
+              {
+                "id": "head",
+                "name": "머리",
+                "box": {
+                  "x": 24,
+                  "y": 15,
+                  "width": 15,
+                  "height": 15
+                },
+                "pivot": [
+                  30,
+                  23
+                ],
+                "tips": {
+                  "head": [
+                    30,
+                    15
+                  ]
+                }
+              },
+              {
+                "id": "leg_r_up",
+                "name": "오른 허벅지",
+                "box": {
+                  "x": 25,
+                  "y": 46,
+                  "width": 6,
+                  "height": 9
+                },
+                "pivot": [
+                  30,
+                  40
+                ]
+              },
+              {
+                "id": "leg_r_lo",
+                "name": "오른 정강이",
+                "box": {
+                  "x": 24,
+                  "y": 49,
+                  "width": 7,
+                  "height": 14
+                },
+                "pivot": [
+                  28,
+                  51
+                ]
+              },
+              {
+                "id": "foot_r",
+                "name": "오른 발",
+                "box": {
+                  "x": 24,
+                  "y": 58,
+                  "width": 6,
+                  "height": 5
+                },
+                "pivot": [
+                  26,
+                  60
+                ],
+                "tips": {
+                  "foot_r": [
+                    29,
+                    62
+                  ]
+                }
+              },
+              {
+                "id": "arm_r_up",
+                "name": "오른 위팔",
+                "box": {
+                  "x": 31,
+                  "y": 27,
+                  "width": 5,
+                  "height": 10
+                },
+                "pivot": [
+                  30,
+                  26
+                ]
+              },
+              {
+                "id": "arm_r_lo",
+                "name": "오른 아래팔",
+                "box": {
+                  "x": 31,
+                  "y": 37,
+                  "width": 5,
+                  "height": 2
+                },
+                "pivot": [
+                  32,
+                  34
+                ]
+              },
+              {
+                "id": "weapon",
+                "name": "무기",
+                "box": {
+                  "x": 33,
+                  "y": 36,
+                  "width": 15,
+                  "height": 9
+                },
+                "pivot": [
+                  36,
+                  40
+                ],
+                "tips": {
+                  "weapon": [
+                    47,
+                    37
+                  ]
+                }
+              },
+              {
+                "id": "hand_r",
+                "name": "오른 손",
+                "box": {
+                  "x": 34,
+                  "y": 39,
+                  "width": 3,
+                  "height": 4
+                },
+                "pivot": [
+                  34,
+                  41
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "hand": {
+        "version": 1,
+        "source": "rig",
+        "frames": [
+          {
+            "at": [
+              36,
+              40
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          }
+        ],
+        "hands": {
+          "left": [
+            {
+              "at": [
+                28,
+                42
+              ],
+              "pose": "held",
+              "layer": "back"
+            }
+          ],
+          "right": [
+            {
+              "at": [
+                36,
+                40
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            }
+          ]
+        }
+      }
+    },
+    "꽂기": {
+      "partRig": {
+        "version": 1,
+        "weapon": {
+          "partId": "weapon",
+          "tipId": "weapon"
+        },
+        "frames": [
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  43
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    42
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 42,
+                  "width": 12,
+                  "height": 2
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  37
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    35
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 35,
+                  "width": 12,
+                  "height": 3
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  46,
+                  30
+                ],
+                "tips": {
+                  "weapon": [
+                    57,
+                    28
+                  ]
+                },
+                "box": {
+                  "x": 46,
+                  "y": 28,
+                  "width": 12,
+                  "height": 3
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  25
+                ],
+                "tips": {
+                  "weapon": [
+                    57,
+                    21
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 21,
+                  "width": 11,
+                  "height": 5
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  48,
+                  21
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    15
+                  ]
+                },
+                "box": {
+                  "x": 48,
+                  "y": 15,
+                  "width": 11,
+                  "height": 7
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  48,
+                  18
+                ],
+                "tips": {
+                  "weapon": [
+                    56,
+                    10
+                  ]
+                },
+                "box": {
+                  "x": 48,
+                  "y": 10,
+                  "width": 9,
+                  "height": 9
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  48,
+                  17
+                ],
+                "tips": {
+                  "weapon": [
+                    55,
+                    8
+                  ]
+                },
+                "box": {
+                  "x": 48,
+                  "y": 8,
+                  "width": 8,
+                  "height": 10
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  48,
+                  21
+                ],
+                "tips": {
+                  "weapon": [
+                    56,
+                    13
+                  ]
+                },
+                "box": {
+                  "x": 48,
+                  "y": 13,
+                  "width": 9,
+                  "height": 9
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  46,
+                  26
+                ],
+                "tips": {
+                  "weapon": [
+                    56,
+                    20
+                  ]
+                },
+                "box": {
+                  "x": 46,
+                  "y": 20,
+                  "width": 11,
+                  "height": 7
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  44,
+                  32
+                ],
+                "tips": {
+                  "weapon": [
+                    54,
+                    28
+                  ]
+                },
+                "box": {
+                  "x": 44,
+                  "y": 28,
+                  "width": 11,
+                  "height": 5
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  40,
+                  38
+                ],
+                "tips": {
+                  "weapon": [
+                    51,
+                    36
+                  ]
+                },
+                "box": {
+                  "x": 40,
+                  "y": 36,
+                  "width": 12,
+                  "height": 3
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  37,
+                  45
+                ],
+                "tips": {
+                  "weapon": [
+                    48,
+                    47
+                  ]
+                },
+                "box": {
+                  "x": 37,
+                  "y": 45,
+                  "width": 12,
+                  "height": 3
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  32,
+                  52
+                ],
+                "tips": {
+                  "weapon": [
+                    41,
+                    58
+                  ]
+                },
+                "box": {
+                  "x": 32,
+                  "y": 52,
+                  "width": 10,
+                  "height": 7
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  31,
+                  49
+                ],
+                "tips": {
+                  "weapon": [
+                    39,
+                    56
+                  ]
+                },
+                "box": {
+                  "x": 31,
+                  "y": 49,
+                  "width": 9,
+                  "height": 8
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "hand": {
+        "version": 1,
+        "source": "rig",
+        "frames": [
+          {
+            "at": [
+              47,
+              43
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              47,
+              37
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              46,
+              30
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              47,
+              25
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              48,
+              21
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              48,
+              18
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              48,
+              17
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              48,
+              21
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              46,
+              26
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              44,
+              32
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              40,
+              38
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              37,
+              45
+            ],
+            "pose": "held",
+            "layer": "front"
+          },
+          {
+            "at": [
+              32,
+              52
+            ],
+            "pose": "held",
+            "layer": "front"
+          },
+          {
+            "at": [
+              31,
+              49
+            ],
+            "pose": "held",
+            "layer": "front"
+          }
+        ],
+        "hands": {
+          "left": [
+            {
+              "at": [
+                26,
+                46
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                32,
+                47
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                40,
+                40
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                43,
+                34
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                47,
+                27
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                47,
+                22
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                47,
+                18
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                47,
+                22
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                46,
+                27
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                43,
+                33
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                39,
+                39
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                39,
+                44
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                39,
+                51
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                38,
+                48
+              ],
+              "pose": "held",
+              "layer": "back"
+            }
+          ],
+          "right": [
+            {
+              "at": [
+                47,
+                43
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                47,
+                37
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                46,
+                30
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                47,
+                25
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                48,
+                21
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                48,
+                18
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                48,
+                17
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                48,
+                21
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                46,
+                26
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                44,
+                32
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                40,
+                38
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                37,
+                45
+              ],
+              "pose": "held",
+              "layer": "front"
+            },
+            {
+              "at": [
+                32,
+                52
+              ],
+              "pose": "held",
+              "layer": "front"
+            },
+            {
+              "at": [
+                31,
+                49
+              ],
+              "pose": "held",
+              "layer": "front"
+            }
+          ]
+        }
+      },
+      "directionGroundY": 62,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 14,
+      "durations": [
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        70,
+        110,
+        685
+      ],
+      "loop": false
+    },
+    "일어섬": {
+      "partRig": {
+        "version": 1,
+        "weapon": {
+          "partId": "weapon",
+          "tipId": "weapon"
+        },
+        "frames": [
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  31,
+                  48
+                ],
+                "tips": {
+                  "weapon": [
+                    39,
+                    55
+                  ]
+                },
+                "box": {
+                  "x": 31,
+                  "y": 48,
+                  "width": 9,
+                  "height": 8
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  32,
+                  45
+                ],
+                "tips": {
+                  "weapon": [
+                    40,
+                    52
+                  ]
+                },
+                "box": {
+                  "x": 32,
+                  "y": 45,
+                  "width": 9,
+                  "height": 8
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  32,
+                  41
+                ],
+                "tips": {
+                  "weapon": [
+                    40,
+                    48
+                  ]
+                },
+                "box": {
+                  "x": 32,
+                  "y": 41,
+                  "width": 9,
+                  "height": 8
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "hand": {
+        "version": 1,
+        "source": "rig",
+        "frames": [
+          {
+            "at": [
+              31,
+              48
+            ],
+            "pose": "held",
+            "layer": "front"
+          },
+          {
+            "at": [
+              32,
+              45
+            ],
+            "pose": "held",
+            "layer": "front"
+          },
+          {
+            "at": [
+              32,
+              41
+            ],
+            "pose": "held",
+            "layer": "front"
+          }
+        ],
+        "hands": {
+          "left": [
+            {
+              "at": [
+                37,
+                47
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                37,
+                45
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                36,
+                41
+              ],
+              "pose": "held",
+              "layer": "back"
+            }
+          ],
+          "right": [
+            {
+              "at": [
+                31,
+                48
+              ],
+              "pose": "held",
+              "layer": "front"
+            },
+            {
+              "at": [
+                32,
+                45
+              ],
+              "pose": "held",
+              "layer": "front"
+            },
+            {
+              "at": [
+                32,
+                41
+              ],
+              "pose": "held",
+              "layer": "front"
+            }
+          ]
+        }
+      },
+      "directionGroundY": 62,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 3,
+      "durations": [
+        80,
+        120,
+        300
+      ],
+      "loop": false
+    },
+    "웅크림": {
+      "partRig": {
+        "version": 1,
+        "weapon": {
+          "partId": "weapon",
+          "tipId": "weapon"
+        },
+        "frames": [
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  24,
+                  46
+                ],
+                "tips": {
+                  "weapon": [
+                    14,
+                    52
+                  ]
+                },
+                "box": {
+                  "x": 14,
+                  "y": 46,
+                  "width": 11,
+                  "height": 7
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  30,
+                  52
+                ],
+                "tips": {
+                  "weapon": [
+                    22,
+                    60
+                  ]
+                },
+                "box": {
+                  "x": 22,
+                  "y": 52,
+                  "width": 9,
+                  "height": 9
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  42,
+                  49
+                ],
+                "tips": {
+                  "weapon": [
+                    51,
+                    55
+                  ]
+                },
+                "box": {
+                  "x": 42,
+                  "y": 49,
+                  "width": 10,
+                  "height": 7
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  39
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    40
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 39,
+                  "width": 12,
+                  "height": 2
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "hand": {
+        "version": 1,
+        "source": "rig",
+        "frames": [
+          {
+            "at": [
+              24,
+              46
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              30,
+              52
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              42,
+              49
+            ],
+            "pose": "held",
+            "layer": "front"
+          },
+          {
+            "at": [
+              47,
+              39
+            ],
+            "pose": "held",
+            "layer": "front"
+          }
+        ],
+        "hands": {
+          "left": [
+            {
+              "at": [
+                39,
+                58
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                38,
+                55
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                29,
+                47
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                18,
+                39
+              ],
+              "pose": "held",
+              "layer": "back"
+            }
+          ],
+          "right": [
+            {
+              "at": [
+                24,
+                46
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                30,
+                52
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                42,
+                49
+              ],
+              "pose": "held",
+              "layer": "front"
+            },
+            {
+              "at": [
+                47,
+                39
+              ],
+              "pose": "held",
+              "layer": "front"
+            }
+          ]
+        }
+      },
+      "directionGroundY": 62,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 4,
+      "durations": [
+        270,
+        80,
+        70,
+        80
+      ],
+      "loop": false
+    },
+    "듣기": {
+      "partRig": {
+        "version": 1,
+        "weapon": {
+          "partId": "weapon",
+          "tipId": "weapon"
+        },
+        "frames": [
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  35,
+                  43
+                ],
+                "tips": {
+                  "weapon": [
+                    37,
+                    54
+                  ]
+                },
+                "box": {
+                  "x": 35,
+                  "y": 43,
+                  "width": 3,
+                  "height": 12
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  39,
+                  45
+                ],
+                "tips": {
+                  "weapon": [
+                    40,
+                    56
+                  ]
+                },
+                "box": {
+                  "x": 39,
+                  "y": 45,
+                  "width": 2,
+                  "height": 12
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  41,
+                  49
+                ],
+                "tips": {
+                  "weapon": [
+                    43,
+                    60
+                  ]
+                },
+                "box": {
+                  "x": 41,
+                  "y": 49,
+                  "width": 3,
+                  "height": 12
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  41,
+                  52
+                ],
+                "tips": {
+                  "weapon": [
+                    45,
+                    62
+                  ]
+                },
+                "box": {
+                  "x": 41,
+                  "y": 52,
+                  "width": 5,
+                  "height": 11
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  36,
+                  53
+                ],
+                "tips": {
+                  "weapon": [
+                    28,
+                    61
+                  ]
+                },
+                "box": {
+                  "x": 28,
+                  "y": 53,
+                  "width": 9,
+                  "height": 9
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  31,
+                  53
+                ],
+                "tips": {
+                  "weapon": [
+                    21,
+                    59
+                  ]
+                },
+                "box": {
+                  "x": 21,
+                  "y": 53,
+                  "width": 11,
+                  "height": 7
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  26,
+                  49
+                ],
+                "tips": {
+                  "weapon": [
+                    16,
+                    55
+                  ]
+                },
+                "box": {
+                  "x": 16,
+                  "y": 49,
+                  "width": 11,
+                  "height": 7
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  24,
+                  46
+                ],
+                "tips": {
+                  "weapon": [
+                    14,
+                    52
+                  ]
+                },
+                "box": {
+                  "x": 14,
+                  "y": 46,
+                  "width": 11,
+                  "height": 7
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "hand": {
+        "version": 1,
+        "source": "rig",
+        "frames": [
+          {
+            "at": [
+              35,
+              43
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              39,
+              45
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              41,
+              49
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              41,
+              52
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              36,
+              53
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              31,
+              53
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              26,
+              49
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          },
+          {
+            "at": [
+              24,
+              46
+            ],
+            "pose": "swing_b",
+            "layer": "front"
+          }
+        ],
+        "hands": {
+          "left": [
+            {
+              "at": [
+                38,
+                41
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                36,
+                45
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                38,
+                49
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                38,
+                52
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                40,
+                52
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                40,
+                53
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                40,
+                56
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                39,
+                58
+              ],
+              "pose": "held",
+              "layer": "back"
+            }
+          ],
+          "right": [
+            {
+              "at": [
+                35,
+                43
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                39,
+                45
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                41,
+                49
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                41,
+                52
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                36,
+                53
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                31,
+                53
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                26,
+                49
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            },
+            {
+              "at": [
+                24,
+                46
+              ],
+              "pose": "swing_b",
+              "layer": "front"
+            }
+          ]
+        }
+      },
+      "directionGroundY": 62,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 8,
+      "durations": [
+        110,
+        100,
+        90,
+        2000,
+        130,
+        90,
+        60,
+        420
+      ],
+      "loop": false
+    },
+    "돌진": {
+      "partRig": {
+        "version": 1,
+        "weapon": {
+          "partId": "weapon",
+          "tipId": "weapon"
+        },
+        "frames": [
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  40
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    39
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 39,
+                  "width": 12,
+                  "height": 2
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  36
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    35
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 35,
+                  "width": 12,
+                  "height": 2
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  37
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    35
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 35,
+                  "width": 12,
+                  "height": 3
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  40
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    39
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 39,
+                  "width": 12,
+                  "height": 2
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  36
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    35
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 35,
+                  "width": 12,
+                  "height": 2
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  47,
+                  37
+                ],
+                "tips": {
+                  "weapon": [
+                    58,
+                    35
+                  ]
+                },
+                "box": {
+                  "x": 47,
+                  "y": 35,
+                  "width": 12,
+                  "height": 3
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "hand": {
+        "version": 1,
+        "source": "rig",
+        "frames": [
+          {
+            "at": [
+              47,
+              40
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              47,
+              36
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              47,
+              37
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              47,
+              40
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              47,
+              36
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          },
+          {
+            "at": [
+              47,
+              37
+            ],
+            "pose": "swing_a",
+            "layer": "front"
+          }
+        ],
+        "hands": {
+          "left": [
+            {
+              "at": [
+                19,
+                42
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                19,
+                40
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                18,
+                39
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                19,
+                42
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                19,
+                40
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                18,
+                39
+              ],
+              "pose": "held",
+              "layer": "back"
+            }
+          ],
+          "right": [
+            {
+              "at": [
+                47,
+                40
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                47,
+                36
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                47,
+                37
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                47,
+                40
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                47,
+                36
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            },
+            {
+              "at": [
+                47,
+                37
+              ],
+              "pose": "swing_a",
+              "layer": "front"
+            }
+          ]
+        }
+      },
+      "directionGroundY": 62,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 6,
+      "durations": [
+        43,
+        39,
+        68,
+        43,
+        39,
+        68
+      ],
+      "loop": true
+    },
+    "물러서기": {
+      "partRig": {
+        "version": 1,
+        "weapon": {
+          "partId": "weapon",
+          "tipId": "weapon"
+        },
+        "frames": [
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  34,
+                  37
+                ],
+                "tips": {
+                  "weapon": [
+                    44,
+                    42
+                  ]
+                },
+                "box": {
+                  "x": 34,
+                  "y": 37,
+                  "width": 11,
+                  "height": 6
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  35,
+                  39
+                ],
+                "tips": {
+                  "weapon": [
+                    44,
+                    45
+                  ]
+                },
+                "box": {
+                  "x": 35,
+                  "y": 39,
+                  "width": 10,
+                  "height": 7
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  34,
+                  37
+                ],
+                "tips": {
+                  "weapon": [
+                    44,
+                    42
+                  ]
+                },
+                "box": {
+                  "x": 34,
+                  "y": 37,
+                  "width": 11,
+                  "height": 6
+                }
+              }
+            ]
+          },
+          {
+            "parts": [
+              {
+                "id": "weapon",
+                "name": "무기",
+                "pivot": [
+                  33,
+                  39
+                ],
+                "tips": {
+                  "weapon": [
+                    42,
+                    45
+                  ]
+                },
+                "box": {
+                  "x": 33,
+                  "y": 39,
+                  "width": 10,
+                  "height": 7
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "hand": {
+        "version": 1,
+        "source": "rig",
+        "frames": [
+          {
+            "at": [
+              34,
+              37
+            ],
+            "pose": "held",
+            "layer": "front"
+          },
+          {
+            "at": [
+              35,
+              39
+            ],
+            "pose": "held",
+            "layer": "front"
+          },
+          {
+            "at": [
+              34,
+              37
+            ],
+            "pose": "held",
+            "layer": "front"
+          },
+          {
+            "at": [
+              33,
+              39
+            ],
+            "pose": "held",
+            "layer": "front"
+          }
+        ],
+        "hands": {
+          "left": [
+            {
+              "at": [
+                38,
+                34
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                39,
+                36
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                38,
+                34
+              ],
+              "pose": "held",
+              "layer": "back"
+            },
+            {
+              "at": [
+                38,
+                37
+              ],
+              "pose": "held",
+              "layer": "back"
+            }
+          ],
+          "right": [
+            {
+              "at": [
+                34,
+                37
+              ],
+              "pose": "held",
+              "layer": "front"
+            },
+            {
+              "at": [
+                35,
+                39
+              ],
+              "pose": "held",
+              "layer": "front"
+            },
+            {
+              "at": [
+                34,
+                37
+              ],
+              "pose": "held",
+              "layer": "front"
+            },
+            {
+              "at": [
+                33,
+                39
+              ],
+              "pose": "held",
+              "layer": "front"
+            }
+          ]
+        }
+      },
+      "directionGroundY": 62,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frameCount": 4,
+      "durations": [
+        120,
+        100,
+        120,
+        110
+      ],
+      "loop": false
+    }
+  },
+  "palette": {
+    "file": null,
+    "colors": [
+      "#16152a",
+      "#282b4e",
+      "#2a1716",
+      "#2f1b1d",
+      "#382727",
+      "#393d68",
+      "#48464f",
+      "#4a342f",
+      "#4c2e2e",
+      "#4e2b23",
+      "#664a3f",
+      "#67656f",
+      "#68403b",
+      "#7a4427",
+      "#85838d",
+      "#92776c",
+      "#99592f",
+      "#a06f2c",
+      "#a09ea8",
+      "#b5a494",
+      "#c98c69",
+      "#ebdfcd",
+      "#ecc566",
+      "#f2c199"
+    ]
+  }
+}

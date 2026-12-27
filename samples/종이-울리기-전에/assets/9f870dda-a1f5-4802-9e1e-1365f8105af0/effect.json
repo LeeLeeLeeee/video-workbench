@@ -1,0 +1,20 @@
+{
+  "sheet": {
+    "file": "sheet.png",
+    "frameWidth": 192,
+    "frameHeight": 160,
+    "frameCount": 5,
+    "durations": [
+      20,
+      280,
+      4200,
+      60000,
+      50
+    ],
+    "loop": false,
+    "anchor": {
+      "x": 96,
+      "y": 48
+    }
+  }
+}

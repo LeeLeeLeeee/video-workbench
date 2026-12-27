@@ -1,0 +1,106 @@
+{
+  "version": 2,
+  "libraryId": "0c1ad304-2653-4fe3-9201-1acc614b1992",
+  "assetId": "13539e0f-bbc5-40ab-ae95-ae3f14792a5c",
+  "exportVersion": 2,
+  "exportedAt": "2026-12-27T03:42:59.370Z",
+  "kind": "character",
+  "name": "톨",
+  "motions": {
+    "기준그림": {
+      "motionId": "161781fa-b026-4e30-9f29-d2c7a47a858a",
+      "cutIds": [
+        "f1"
+      ]
+    },
+    "꽂기": {
+      "motionId": "93032285-db81-4787-9bea-eedff4dd4a90",
+      "cutIds": [
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6",
+        "c7",
+        "c8",
+        "c9",
+        "c10",
+        "c11",
+        "c12",
+        "c13",
+        "c14"
+      ]
+    },
+    "일어섬": {
+      "motionId": "09509ba1-fe21-4cd8-8f77-58af214180a8",
+      "cutIds": [
+        "c1",
+        "c2",
+        "c3"
+      ]
+    },
+    "웅크림": {
+      "motionId": "b4831874-659c-43b5-8550-2c52a0ff4491",
+      "cutIds": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ]
+    },
+    "듣기": {
+      "motionId": "fe82c051-2229-413c-8b92-b9e0e9030bb4",
+      "cutIds": [
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6",
+        "c8",
+        "c7"
+      ]
+    },
+    "돌진": {
+      "motionId": "6b73a474-9ab3-4936-a44b-fd1621a9ddc0",
+      "cutIds": [
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ]
+    },
+    "물러서기": {
+      "motionId": "1c47f2f7-fc7a-4828-9420-fe6a9f691f63",
+      "cutIds": [
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ]
+    }
+  },
+  "files": {
+    "asset.json": "114ef1dabdd5c019e35a382188185c5148b13ce494b1eccdf773192655d79957",
+    "기준그림.png": "b2bc7f5da7bdd8a2eebfeba0533dc3a0aeffe2e3652d56ce5234d96b9b7a2c34",
+    "꽂기.png": "adc19fe8e2706b7e98315fd268d096f95080cd8f59181876eea700adc3ef8ac9",
+    "일어섬.png": "6413372c6a6b6c2bbf98eb128fe56d3f0c87a48ab2bd0e3cb8b9dca15890af82",
+    "웅크림.png": "2efed0160d1dfd3398bfe092328dcda41b076d4cfb57d0bea11bd239a4227304",
+    "듣기.png": "4a3ee9192492e8749cad4d46258d1bba33077d8b6d70e4b12d7115fbf49a2f30",
+    "돌진.png": "741454fb8fb7efd7d779534f35b928f354d196c5fb1c00b65cdac20217bf8b80",
+    "물러서기.png": "f4650b51aec49553a7e7131e363699795200a689af886fa83cb546f0036e4759"
+  },
+  "profile": {
+    "gameId": "8f2ca8d6-8b4c-4bc3-a44c-77b691cf7402",
+    "version": 1
+  },
+  "goal": "move",
+  "rig": {
+    "body": "biped",
+    "weaponPart": true,
+    "hasPartRig": true
+  }
+}

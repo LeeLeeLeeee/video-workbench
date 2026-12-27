@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "libraryId": "0c1ad304-2653-4fe3-9201-1acc614b1992",
+  "assetId": "31733d04-102c-4ef3-9bc9-7d79e34b94a1",
+  "exportVersion": 1,
+  "exportedAt": "2026-12-27T03:58:26.078Z",
+  "kind": "effect",
+  "name": "톱니 기울기",
+  "motions": {},
+  "files": {
+    "asset.json": "c4bf5239b20c1c4d27991af7c37fafad789e30f61761024b0b390218ceb9e476",
+    "sheet.png": "0bb089d8a51c09be2ffe7699ba6002cb8bedb7680bf464fff924fcd99071ff29",
+    "effect.json": "8766a0240b62427bfedd52bd43d1ef9976d1ef2f4289b87e64821ac946041949"
+  },
+  "profile": {
+    "gameId": "8f2ca8d6-8b4c-4bc3-a44c-77b691cf7402",
+    "version": 1
+  },
+  "rig": {
+    "body": null,
+    "weaponPart": false,
+    "hasPartRig": false
+  }
+}
