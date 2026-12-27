@@ -515,7 +515,7 @@ export function promptFor(project: Project, sceneId: string, file: string, comme
     ...(markers ? [`이 씬의 마커: ${markers}. at이나 until에 marker가 있으면 그 마커에, after가 있으면 그 히트스톱이나 슬로 모션의 끝에 연결된 시각입니다.`,
       `「타격을 늦게」처럼 마커가 가리키는 순간을 옮기라는 말이면 markers에서 그 마커의 ms만 바꿉니다. 연결된 이펙트와 소리는 저절로 따라오니 따로 고치지 않습니다.`] : []),
     `이펙트나 소리 하나만 늦추거나 당길 때는 연결을 그대로 두고 at의 plus만(at.ms로 적혀 있으면 at.ms만) 바꿉니다.`,
-    ...(scene.sounds?.length ? [`소리는 sounds에 있습니다. 크기는 volume(dB)만 바꾸고, 정도를 말하지 않은 「더 크게」와 「더 작게」는 3~6dB입니다. 소리를 고치면 \`film sound ${number}\`로 시작 시각과 최대 크기를 재서 0 dBFS를 넘지 않는지 봅니다.`] : []),
+    ...(scene.sounds?.length ? [`소리는 sounds에 있습니다. 크기는 volume(dB)만 바꾸고, 정도를 말하지 않은 「더 크게」와 「더 작게」는 3~6dB입니다. 여운만 줄일 때는 해당 소리의 fadeOut에 끝에서 서서히 작아지는 시간(밀리초)을 정수로 적습니다. 원래대로 돌릴 때는 fadeOut을 뺍니다. 소리를 고치면 \`film sound ${number}\`로 시작 시각과 최대 크기를 재서 0 dBFS를 넘지 않는지 봅니다.`] : []),
     `고친 뒤 \`film check\`로 검수하고, \`film still ${number} --at 1.2\`(초)로 뽑은 still.png를 열어 확인합니다. film은 다른 명령과 잇지 말고 그대로 실행합니다.`,
     `끝나면 무엇을 얼마나 바꿨는지 한 줄로 답합니다.`
   ].join('\n')

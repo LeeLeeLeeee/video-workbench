@@ -337,7 +337,8 @@ export function changes(before: Scene, after: Scene, length: SoundLength): Chang
     const [x, y] = [was.sounds.find((s) => s.id === id), now.sounds.find((s) => s.id === id)]
     const label = (b ?? a)!.sound
     const text = !a || !x ? `소리 「${label}」 추가` : !b || !y ? `소리 「${label}」 삭제` : a.sound !== b.sound ? `소리  ${a.sound} → ${b.sound}`
-      : x.at.ms !== y.at.ms ? `${label}  ${seconds(x.at.ms)} → ${seconds(y.at.ms)}초` : a.volume !== b.volume ? `${label} 크기  ${decibels(a.volume)} → ${decibels(b.volume)}` : `${label} 연결 바뀜`
+      : x.at.ms !== y.at.ms ? `${label}  ${seconds(x.at.ms)} → ${seconds(y.at.ms)}초` : a.volume !== b.volume ? `${label} 크기  ${decibels(a.volume)} → ${decibels(b.volume)}`
+      : a.fadeOut !== b.fadeOut ? `${label} 여운  ${a.fadeOut ?? 0} → ${b.fadeOut ?? 0}ms` : `${label} 연결 바뀜`
     out.push({ item: '', text, label, before: span(x), after: span(y) })
   }
   for (const [id, a, b] of each(before.items, after.items)) {

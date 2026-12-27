@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { mixSound, sceneStart, silenceMs } from '../core/sound'
+import { mixClip, sceneStart, silenceMs, tailGain } from '../core/sound'
 import type { Edit, PickedSound } from '../preload/api'
 import { resolveScene } from '../shared/time'
 import type { At, Scene, SoundClip, SoundInfo, SoundLibrary, SoundSamples, Video } from '../shared/types'
@@ -28,7 +28,7 @@ const fadeText = ([rise, fall]: [number, number]): string => (rise || fall ? `�
 const BACKGROUND_ZOOM = 8
 
 /** samples의 from(샘플)부터 count개를 width에 맞춰 그린다. loop면 끝에서 처음으로 돌아간다. */
-function Wave({ samples, from, count, width, height, gain, on, loop }: { samples: Float32Array[]; from: number; count: number; width: number; height: number; gain: number; on: boolean; loop?: boolean }) {
+function Wave({ samples, from, count, width, height, gain, on, loop, end = 0, tail = 0 }: { samples: Float32Array[]; from: number; count: number; width: number; height: number; gain: number; on: boolean; loop?: boolean; end?: number; tail?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const paper = canvas.current?.getContext('2d')
@@ -40,26 +40,37 @@ function Wave({ samples, from, count, width, height, gain, on, loop }: { samples
       let top = 0
       for (let i = Math.floor(from + n / bars * count); i < from + (n + 1) / bars * count; i++) {
         const at = loop ? i % samples[0].length : i
-        top = Math.max(top, Math.abs(samples[0][at] ?? 0), Math.abs(samples[1]?.[at] ?? 0))
+        const value = Math.max(Math.abs(samples[0][at] ?? 0), Math.abs(samples[1]?.[at] ?? 0))
+        top = Math.max(top, tail ? value * tailGain(end - at, tail) : value)
       }
       const tall = Math.max(1, Math.min(1, top * gain) * height * 2)
       paper.fillRect(n * 8, height - tall / 2, 4, tall)
     }
-  }, [samples, from, count, width, height, gain, on, loop])
+    if (!tail || !count || end - tail >= from + count) return
+    paper.strokeStyle = '#ffdcaa'
+    paper.lineWidth = 2
+    paper.beginPath()
+    paper.moveTo((end - tail - from) / count * width * 2, 1)
+    paper.lineTo((end - from) / count * width * 2, height * 2 - 1)
+    paper.stroke()
+  }, [samples, from, count, width, height, gain, on, loop, end, tail])
   return <canvas ref={canvas} width={width * 2} height={height * 2} style={{ width, height }} />
 }
 
-interface Shown { clip: SoundClip; scene: number; lane: number; /** 이 씬에서 시작하고 끝나는 시각(ms). */ from: number; to: number }
+interface Shown { clip: SoundClip; scene: number; lane: number; /** 이 씬에서 시작하고 끝나는 시각(ms). */ from: number; to: number; end: number; tail: number }
 
 /** 이 씬에서 들리는 소리. 앞 씬에서 넘어온 것도 넣고, 겹치면 줄을 나눈다. */
 function shownIn(scenes: Scene[], index: number, library: SoundLibrary, samples: SoundSamples): Shown[] {
   const ends: number[] = []
   const base = sceneStart(scenes, index) / 48
+  const limit = sceneStart(scenes, scenes.length) / 48 - base
   return scenes.slice(0, index + 1).flatMap((scene, n) => resolveScene(scene).sounds?.flatMap((s, i) => {
     if (s.hidden && s.at.ms >= scene.ms) return []
     const from = sceneStart(scenes, n) / 48 - base + s.at.ms
     const length = Math.max(0, (samples[s.sound]?.[0].length ?? 0) / 48 - (library[s.sound]?.skip ?? 0))
-    return { clip: scene.sounds![i]!, scene: n, lane: 0, from, to: from + Math.max(length, FRAME) }
+    const end = Math.min(from + length, limit)
+    const tail = Math.max(0, Math.min(s.fadeOut ?? 0, end - from))
+    return { clip: scene.sounds![i]!, scene: n, lane: 0, from, to: from + Math.max(length, FRAME), end, tail }
   }) ?? []).filter((s) => s.scene === index || s.to > 0).sort((a, b) => a.from - b.from).map((s) => {
     const free = ends.findIndex((end) => end <= s.from)
     const lane = free < 0 ? ends.length : free
@@ -149,9 +160,27 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
 
   const hear = (clip: SoundClip): void => {
     hearing.current?.stop()
-    const alone: Scene = { id: 'alone', title: '', ms: Math.ceil((samples[clip.sound]?.[0].length ?? 0) / 48) || 1, items: [], effects: [], sounds: [{ ...clip, at: { ms: 0 } }] }
-    const { backgroundSound: _background, ...quiet } = video
-    hearing.current = listen(mixSound({ video: quiet, scenes: [alone], assets: {}, comments: [], sounds: library, samples }), 0)
+    hearing.current = listen(mixClip({ video, scenes, assets: {}, comments: [], sounds: library, samples }, index, clip.id), 0)
+  }
+  const fading = (s: Shown, ms: number): Scene => {
+    const fadeOut = Math.max(0, Math.min(ms, Math.ceil(s.end - s.from)))
+    if (fadeOut === (s.clip.fadeOut ?? 0)) return scene
+    return setClip(s.clip.id, ({ fadeOut: _old, ...clip }) => fadeOut ? { ...clip, fadeOut } : clip)
+  }
+  const dragTail = (s: Shown) => {
+    let next = scene
+    return dragBy((dx) => {
+      const ms = s.tail - dx / TRACK * scene.ms
+      next = fading(s, dx > 0 && px(ms) <= 6 ? 0 : Math.round(ms / 10) * 10)
+      onDraft(next)
+    }, (moved) => { if (moved) onSave(next) })
+  }
+  const tailMenu = (s: Shown, x: number, y: number): void => {
+    const max = Math.ceil(s.end - s.from)
+    const values = new Set([0, 100, 300, 800, Math.ceil(s.tail)].map(n => Math.min(n, max)))
+    onMenu({ x, y, items: [...values].sort((a, b) => a - b).map(n => ({
+      label: n ? `마지막 ${n}ms` : '줄이지 않음', on: n === Math.ceil(s.tail), act: () => onSave(fading(s, n))
+    })) })
   }
   const under = (items: MenuItem[]) => (e: { currentTarget: HTMLElement }): void => {
     const { left, top } = e.currentTarget.getBoundingClientRect()
@@ -175,7 +204,9 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
         const over = s.to - scene.ms
         const cut = start + s.to - total
         const name = s.clip.sound
-        const info = library[name]
+        const skip = library[name]?.skip ?? 0
+        const tail = Math.ceil(s.tail)
+        const endsHere = s.end <= scene.ms + FRAME
         const on = own && picked.includes(s.clip.id)
         const linked = !('ms' in s.clip.at)
         return <div key={`${s.scene}-${s.clip.id}`} role="button" tabIndex={0} aria-label={`소리 ${name}`} className={`sound${own ? '' : ' past'}${on ? ' on' : ''}${linked && own ? ' linked' : ''}`}
@@ -200,15 +231,19 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
             ] })
             onPicked([s.clip.id])
             onMenu({ x: e.clientX, y: e.clientY, items: [
+              { label: tail ? `여운 줄이기 · ${tail}ms` : '여운 줄이기…', off: s.end <= s.from, act: () => tailMenu(s, e.clientX, e.clientY) },
               { label: '연결 풀기', off: !linked, act: () => onSave(unlink(scene, s.clip.id)) }, infoItem(name),
               { label: '삭제', act: () => onDelete([s.clip.id]) }
             ] })
           }}>
-          {samples[name] && <Wave samples={samples[name]} from={(info?.skip ?? 0) * 48 + Math.max(0, -s.from) * 48} count={(Math.min(scene.ms, s.to) - Math.max(0, s.from)) * 48}
+          {samples[name] && <Wave samples={samples[name]} from={Math.round((skip + Math.max(0, -s.from)) * 48)} end={Math.round((skip + s.end - s.from) * 48)} tail={Math.round(s.tail * 48)} count={(Math.min(scene.ms, s.to) - Math.max(0, s.from)) * 48}
             width={Math.max(4, Math.round(right - left))} height={height} gain={10 ** (s.clip.volume / 20)} on={on} />}
-          <span>{own ? label(name) : `← 씬 ${s.scene + 1} · ${label(name)}`}</span>
-          {over > FRAME && (cut > FRAME && index === scenes.length - 1 ? <span className="over cut">{(cut / 1000).toFixed(1)}초 잘림</span> : index < scenes.length - 1 && <span className="over">다음 씬으로 {(over / 1000).toFixed(1)}초 →</span>)}
+          <span>{tail && endsHere ? `여운 ${tail}ms · ` : ''}{own ? label(name) : `← 씬 ${s.scene + 1} · ${label(name)}`}</span>
+          {!(tail && endsHere) && over > FRAME && (cut > FRAME && index === scenes.length - 1 ? <span className="over cut">{(cut / 1000).toFixed(1)}초 잘림</span> : index < scenes.length - 1 && <span className="over">다음 씬으로 {(over / 1000).toFixed(1)}초 →</span>)}
           {on && !locked && <b className="level" style={{ top: `${(LOUD - s.clip.volume) / (LOUD - QUIET) * 100}%` }} aria-label="소리 크기" title="위아래로 끌어 크기 바꾸기" onPointerDown={dragVolume} />}
+          {on && !locked && group.length === 1 && s.end > s.from && endsHere &&
+            <b className="tail" style={{ left: `clamp(0px, ${px(s.end - s.tail) - left - 6}px, 100% - min(12px, 42%))` }}
+              aria-label="여운 줄이기" title="왼쪽으로 끌어 여운 줄이기" onPointerDown={(e) => { if (!multiple(e)) dragTail(s)(e) }} />}
         </div>
       })}
     </div>

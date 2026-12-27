@@ -54,26 +54,29 @@ export function silenceMs(samples: Float32Array[]) {
   }))
 }
 
+const frameSamples = (ms: number) => Math.round(ms * 60 / 1000) * 800
+
 export function sceneStart(scenes: Scene[], index: number) {
   let start = 0
-  for (let i = 0; i < index; i++) start += Math.round(scenes[i].ms * 60 / 1000) * 800
+  for (let i = 0; i < index; i++) start += frameSamples(scenes[i].ms)
   return start
 }
 
 function tracks(project: Project) {
   const { scenes, video, sounds, samples } = project
   const end = sceneStart(scenes, scenes.length)
-  function track(index: number, id: string, sound: string, ms: number, db: number, fade?: [number, number]) {
+  function track(index: number, id: string, sound: string, ms: number, db: number, fadeOut = 0, fade?: [number, number]) {
     const start = sceneStart(scenes, index) + ms * 48
     const data = sounds && samples && Object.hasOwn(sounds, sound) && Object.hasOwn(samples, sound)
       ? samples[sound].map(channel => channel.subarray(sounds[sound].skip * 48)) : undefined
-    return { index, id, sound, ms, start, data, gain: 10 ** (db / 20), fade,
-      stop: fade ? end : start + (data?.[0].length ?? 0) }
+    const stop = fade ? end : start + (data?.[0].length ?? 0)
+    const tail = Math.max(0, Math.min(fadeOut * 48, Math.min(stop, end) - start))
+    return { index, id, sound, ms, start, data, gain: 10 ** (db / 20), fade, stop, tail }
   }
   const list = scenes.flatMap((scene, i) => playbackScene(scene).sounds?.map(c =>
-    track(i, c.id, c.sound, c.at.ms, c.volume)) ?? [])
+    track(i, c.id, c.sound, c.at.ms, c.volume, c.fadeOut)) ?? [])
   const bg = video.backgroundSound
-  if (bg) list.push(track(0, '배경음', bg.sound, 0, bg.volume, bg.fade))
+  if (bg) list.push(track(0, '배경음', bg.sound, 0, bg.volume, 0, bg.fade))
   return { list, end }
 }
 
@@ -81,15 +84,22 @@ function channelCount({ list }: ReturnType<typeof tracks>, from: number, to: num
   return list.some(t => t.data?.length === 2 && t.data[0].length && t.start < to && t.stop > from) ? 2 : 1
 }
 
+/** 마지막 샘플은 0, 줄이기 시작하는 샘플은 원래 크기다. */
+export function tailGain(remaining: number, tail: number) {
+  if (!tail || remaining > tail) return 1
+  return Math.max(0, remaining - 1) / Math.max(1, tail - 1)
+}
+
 // 모노는 좌우에 같은 크기로 한 번씩 넣고, 스테레오는 각 채널을 따로 섞는다.
 function mix(plan: ReturnType<typeof tracks>, from: number, to: number, channels = channelCount(plan, from, to)) {
   const output = Array.from({ length: channels }, () => new Float32Array(to - from))
-  for (const { start, stop, gain, data, fade } of plan.list) {
+  for (const { start, stop, gain, data, fade, tail } of plan.list) {
     if (!data?.[0].length || start >= to || stop <= from) continue
+    const end = Math.min(stop, plan.end)
     const [rise, fall] = fade ?? [0, 0]
     const left = data[0], right = data[1] ?? left
     for (let i = Math.max(from, start); i < Math.min(stop, to); i++) {
-      const level = Math.min(1, rise ? i / (rise * 48) : 1, fall ? (plan.end - i - 1) / (fall * 48) : 1)
+      const level = tail ? tailGain(end - i, tail) : Math.min(1, rise ? i / (rise * 48) : 1, fall ? (plan.end - i - 1) / (fall * 48) : 1)
       const at = (i - start) % left.length
       output[0][i - from] += left[at] * gain * level
       if (channels === 2) output[1][i - from] += right[at] * gain * level
@@ -102,6 +112,21 @@ export function mixSound(project: Project, index?: number) {
   const plan = tracks(project)
   const from = index === undefined ? 0 : sceneStart(project.scenes, index)
   const to = index === undefined ? plan.end : sceneStart(project.scenes, index + 1)
+  return stream(plan, from, to)
+}
+
+/** 여운을 적용한 소리는 영상 끝에 맞춰 듣는다. */
+export function mixClip(project: Project, index: number, id: string) {
+  const plan = tracks(project)
+  const clip = plan.list.find(t => t.index === index && t.id === id && !t.fade)
+  if (!clip) return stream({ list: [], end: 0 }, 0, 0)
+  // 여운을 지정하지 않은 경우 기존 개별 듣기처럼 원본 길이를 프레임에 맞춘다.
+  const ms = Math.ceil((project.samples?.[clip.sound]?.[0].length ?? 0) / 48)
+  const to = clip.tail ? Math.min(plan.end, clip.stop) : clip.start + frameSamples(ms)
+  return stream({ list: [clip], end: plan.end }, clip.start, to)
+}
+
+function stream(plan: ReturnType<typeof tracks>, from: number, to: number) {
   const channels = channelCount(plan, from, to)
   // 미리듣기와 내보내기에서 전체 길이만큼의 임시 복사본을 만들지 않는다.
   function* blocks() {
@@ -153,11 +178,11 @@ export function* checkSoundSteps(project: Project, names?: Map<string, string>[]
     issues.push({ scene: scenes[index].id, ms, message, kind: '소리', items: [id], boxes: [] })
   }
   const plan = tracks(project)
-  for (const { index, ms, id, sound, data, stop } of plan.list) {
+  for (const { index, ms, id, sound, data, stop, tail } of plan.list) {
     const name = names?.[index].get(id) ?? sound
     if (!data?.[0].length) warn(index, ms, id, '없는 소리 또는 비어 있는 소리 · ' + name)
     if (ms < 0 || ms >= scenes[index].ms) warn(index, ms, id, '씬 밖에서 시작하는 소리 · ' + name)
-    if (stop > plan.end) warn(index, ms, id, '영상 끝에서 잘리는 소리 · ' + name)
+    if (stop > plan.end && !tail) warn(index, ms, id, '영상 끝에서 잘리는 소리 · ' + name)
   }
   for (const [sound, info] of Object.entries(sounds ?? {})) {
     if (info.license.trim()) continue

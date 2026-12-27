@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { afterTimingEdit } from '../shared/time'
-import { soundsSchema } from '../shared/schema'
+import { sceneSchema, soundsSchema } from '../shared/schema'
 import type { Project, Scene } from '../shared/types'
-import { checkSound, decodeWav, mixSound, sceneStart, silenceMs, soundReport } from './sound'
+import { checkSound, decodeWav, mixClip, mixSound, sceneStart, silenceMs, soundReport } from './sound'
 
 function fixture(n = 2): Project {
   const scenes: Scene[] = Array.from({ length: n }, (_, i) =>
@@ -129,4 +129,45 @@ test('컷을 넘긴 스테레오와 모노가 한쪽에서만 0 dBFS를 넘어�
   expect(mixSound(p, 1).read().map(c => c[960])).toEqual([0, 1.5])
   expect(checkSound(p)).toMatchObject([{ scene: 's1', ms: 20, message: expect.stringContaining('3.522 dBFS') }])
   expect(soundReport(p, 1)).toMatchObject({ peakMs: 20, peakDbFS: 3.522 })
+})
+
+test('한 번만 여운을 줄이면 같은 파일의 다른 소리와 시작 시각은 그대로다', () => {
+  const p = fixture(1)
+  const a = { id: 'a', sound: '종', at: { ms: 0 }, volume: 0 }
+  const b = { ...a, id: 'b', at: { ms: 950 } }
+  p.scenes[0].sounds = [a, b]
+  const before = mixSound(p).read()[0]
+  expect(checkSound(p)[0].message).toContain('잘리는')
+  p.scenes[0].sounds[1] = { ...b, fadeOut: 30 }
+  const after = mixSound(p).read()[0]
+  expect(after.slice(0, 970 * 48)).toEqual(before.slice(0, 970 * 48))
+  expect(after[985 * 48]).toBeCloseTo(.375, 3)
+  expect(after.at(-1)).toBe(0)
+  expect(checkSound(p)).toEqual([])
+  expect(mixClip(p, 0, 'b').read()[0]).toEqual(after.slice(950 * 48))
+})
+
+test('여운은 씬과 1초 블록을 넘어 두 채널에서 함께 줄어든다', () => {
+  const p = fixture()
+  p.samples!.종.push(new Float32Array(48 * 140).fill(-.75))
+  p.scenes[0].sounds = [{ id: 'a', sound: '종', at: { ms: 950 }, volume: 0, fadeOut: 300 }]
+  const [first, second] = [...mixSound(p).blocks()]
+  expect(first[0][950 * 48]).toBe(.75)
+  expect(second[0][0]).toBeCloseTo(.375, 3)
+  expect(second[1][0]).toBe(-second[0][0])
+  expect(second[0][50 * 48 - 1]).toBe(0)
+  expect(soundReport(p, 1).peakDbFS).toBeCloseTo(-8.52, 2)
+})
+
+test('여운이 없으면 파일에 새 값이 생기지 않고 음량도 같다', () => {
+  const p = fixture(1)
+  const scene = p.scenes[0]
+  const clip = { id: 'a', sound: '종', at: { ms: 0 }, volume: 0 }
+  scene.sounds = [clip]
+  expect(sceneSchema.parse(scene)).toEqual(scene)
+  expect(mixClip(p, 0, 'a').length).toBe(8 * 800)
+  const before = mixSound(p).read()[0]
+  scene.sounds = [{ ...clip, fadeOut: 0 }]
+  expect(mixSound(p).read()[0]).toEqual(before)
+  for (const fadeOut of [-1, .5, '300']) expect(sceneSchema.safeParse({ ...scene, sounds: [{ ...clip, fadeOut }] }).success).toBe(false)
 })
