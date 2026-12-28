@@ -277,4 +277,7 @@ textarea.typing { font-family: inherit; border: none; resize: none; user-select:
 .line-tool { position: absolute; inset: 0; }
 .line-tool .why { top: auto; bottom: 12px; color: var(--fg); }
 .draft circle { fill: var(--act); stroke: var(--black); stroke-width: 0.6; }
+/* 가장자리의 짧은 직선도 벌린 손잡이를 잡을 수 있게 캔버스 둘레 여백을 쓴다. */
+.stage:has(.draft.ends) { overflow-clip-margin: 21px; }
+.draft.ends { overflow: visible; }
 .draft .knot { pointer-events: all; cursor: move; }

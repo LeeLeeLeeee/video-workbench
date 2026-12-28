@@ -187,8 +187,18 @@ function screenLine(points: Point[], s: Style, v: View) {
 export function lineHandles(source: Source, time: number, item: LineItem): Point[] {
   const scene = playbackScene(source), ms = Math.min(time, scene.ms - 1)
   const view = viewAt(scene, ms), zoom = view.k / S
-  return screenLine(item.line, styleAt(scene, item.id, ms), view)
-    .map(([x, y]) => [(x + 0.5) * zoom, (y + 0.5) * zoom])
+  const points = screenLine(item.line, styleAt(scene, item.id, ms), view)
+    .map(([x, y]): Point => [(x + 0.5) * zoom, (y + 0.5) * zoom])
+  if (points.length !== 2) return points
+
+  // 반지름 2인 손잡이 사이에 가운데를 잡을 5칸을 남긴다. 실제 선은 그대로 둔다.
+  const [[ax, ay], [bx, by]] = points
+  const length = Math.hypot(bx - ax, by - ay)
+  if (length >= 9) return points
+  const extra = (9 - length) / 2
+  const dx = length ? (bx - ax) * extra / length : extra
+  const dy = length ? (by - ay) * extra / length : 0
+  return [[ax - dx, ay - dy], [bx + dx, by + dy]]
 }
 
 export const inside = (b: Box, [x, y]: Point): boolean => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1
@@ -203,13 +213,17 @@ export function hitItem(source: Source, time: number, boxes: Box[], [x, y]: Poin
   const distance = (item: Extract<ResolvedItem, { line: Point[] }>) => {
     const s = styleAt(scene, item.id, ms)
     if (item.id !== selected && s.dim === 1) return Infinity
+    const points = screenLine(item.line, s, v)
     let nearest = Infinity
-    drawLine((px, py) => {
+    const measure = (px: number, py: number) => {
       if (px < 0 || py < 0 || px >= v.w || py >= v.h) return
       const dx = Math.max(px * k - x, x - (px + 1) * k, 0)
       const dy = Math.max(py * k - y, y - (py + 1) * k, 0)
       nearest = Math.min(nearest, Math.hypot(dx, dy))
-    }, screenLine(item.line, s, v), item.id === selected ? 1 : s.line)
+    }
+    // 선택한 직선은 양끝을 포개 길이가 0이 돼도 그 한 칸을 잡을 수 있다.
+    if (item.id === selected && points.length === 2) dots(measure, points[0], points[1])
+    else drawLine(measure, points, item.id === selected ? 1 : s.line)
     return nearest
   }
 

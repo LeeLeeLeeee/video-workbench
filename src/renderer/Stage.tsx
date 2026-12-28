@@ -108,7 +108,7 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
   const box = boxes.find((b) => b.id === selected)
   const item = scene.items.find((i) => i.id === selected)
   const line = item && isLine(item) && paletteScene && !locked && !editing && tool === '선택' ? item : undefined
-  const handles = line && line.line.length > 2 ? lineHandles(scene, ms, line) : undefined
+  const handles = line ? lineHandles(scene, ms, line) : undefined
   const room = item && isAsset(item) && assets.assets[item.asset]?.room
   const paletteItem = colors && paletteScene?.items.find(i => i.id === selected)
   const text = scene.items.find((i) => i.id === editing)
@@ -152,7 +152,7 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
           <i style={{ background: item.color ?? INK }} />글자색{low && ' · 묻힘'}</button>
         <button disabled={!onSplit} onClick={onSplit}>여기서 다음 자막</button>
       </div>}
-    {handles && <svg className="draft" viewBox="0 0 320 180">
+    {handles && <svg className={handles.length === 2 ? 'draft ends' : 'draft'} viewBox="0 0 320 180">
       <polyline points={handles.join(' ')} stroke="var(--act)" strokeWidth=".6" strokeDasharray="2 2" fill="none" />
       {handles.map(([cx, cy], i) => <circle key={i} className="knot" data-knot={i} cx={cx} cy={cy} r="2" />)}
     </svg>}

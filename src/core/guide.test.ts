@@ -84,3 +84,26 @@ test('한 획의 절반은 모서리 개수와 무관하게 전체 길이의 절
   expect(hitItem(s, 175, [box('a')], [40, 30], '')).toBe('a')
   expect(hitItem(s, 175, [box('a')], [45, 30], '')).toBe('')
 })
+
+test('그려지는 직선도 이동과 카메라를 적용한 양끝을 잡고, 선택 전에는 보이는 부분만 잡는다', () => {
+  const path = line('path', [120, 70], [180, 90])
+  const s = scene([path],
+    { id: 'pen', effect: '라인 드로잉', item: path.id, at: { ms: 0 }, ms: 1000 },
+    { id: 'move', effect: '이동', item: path.id, at: { ms: 0 }, ms: 1000, by: [20, 20] },
+    { id: 'cam', effect: '카메라', item: '', at: { ms: 0 }, ms: 0, zoom: 0.5, center: [160, 90] })
+  const ends = lineHandles(s, 500, path)
+  expect(ends).toEqual([[145.25, 85.25], [175.25, 95.25]])
+  expect(hitItem(s, 500, [box(path.id)], ends[1], '')).toBe('')
+  expect(hitItem(s, 500, [box(path.id)], ends[1], path.id)).toBe(path.id)
+})
+
+test('축소한 짧은 직선은 손잡이 사이에 선 전체를 옮길 자리가 남는다', () => {
+  for (const [x, y] of [[1, 0], [0, -2], [-3, 4], [0, 0]]) {
+    const path = line('path', [160, 90], [160 + x, 90 + y])
+    const s = scene([path], { id: 'cam', effect: '카메라', item: '', at: { ms: 0 }, ms: 0, zoom: 0.5 })
+    const center: Point = [160.25 + x / 4, 90.25 + y / 4]
+    const ends = lineHandles(s, 0, path)
+    for (const [cx, cy] of ends) expect(Math.hypot(cx - center[0], cy - center[1])).toBeGreaterThan(4)
+    expect(hitItem(s, 0, [], center, path.id)).toBe(path.id)
+  }
+})
