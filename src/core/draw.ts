@@ -368,10 +368,11 @@ export function roomOrder(items: ResolvedItem[], scene: Scene, assets: Assets, v
   return [...back, ...middle.map(m => m.item), ...front, ...overlay]
 }
 
-interface TextSample { id: string; dim: number; lines: Box[] }
+interface Stroke { points: Point[]; share: number; k: number }
+interface ContrastSample { id: string; dim: number; lines: Box[]; stroke?: Stroke }
 
 function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: CanvasRenderingContext2D,
-  paint?: { skipText?: TextSample; small: CanvasRenderingContext2D; text(draw: (ctx: CanvasRenderingContext2D) => void): void }) {
+  paint?: { sample?: ContrastSample; small: CanvasRenderingContext2D; text(draw: (ctx: CanvasRenderingContext2D) => void): void }) {
   const boxes: Box[] = [], small = paint?.small
   const push = (id: string, x: number, y: number, w: number, h: number) => {
     const k = v.k / 6
@@ -442,9 +443,9 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       const px = item.edge?.kind === '받침' ? 5 : border, py = item.edge?.kind === '받침' ? 4 : border
       const box = { id, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h }
       boxes.push(!paint && item.edge ? { id, x: box.x - px, y: box.y - py, w: w + px * 2, h: h + py * 2 } : box)
-      if (paint?.skipText?.id === id) {
-        paint.skipText.dim = s.dim
-        paint.skipText.lines = metrics.map((t, i) => {
+      if (paint?.sample?.id === id) {
+        paint.sample.dim = s.dim
+        paint.sample.lines = metrics.map((t, i) => {
           const y = cy + (i - (lines.length - 1) / 2) * step
           const h = Math.ceil((t.actualBoundingBoxAscent + t.actualBoundingBoxDescent) / S)
           return { id, x: Math.round(cx - t.width / S / 2), y: Math.round(y - h / 2), w: Math.ceil(t.width / S), h }
@@ -480,6 +481,11 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       const xs = line.map(p => p[0]), ys = line.map(p => p[1])
       push(id, Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1)
       if (!small) continue
+      if (paint?.sample?.id === id) {
+        paint.sample.dim = s.dim
+        paint.sample.stroke = { points: line, share: s.line, k: v.k }
+        continue
+      }
       small.fillStyle = color
       small.globalAlpha = 1 - s.dim
       drawLine((x, y) => small.fillRect(x, y, 1, 1), line, s.line)
@@ -506,7 +512,7 @@ function drawGhosts(ctx: CanvasRenderingContext2D, scene: Scene, item: AssetItem
 }
 
 export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
-  a: DrawAssets, transition: Transition = '컷', skipText?: TextSample): Box[] {
+  a: DrawAssets, transition: Transition = '컷', sample?: ContrastSample): Box[] {
   const scene = playbackScene(source)
   if (canvas.width !== 1920) canvas.width = 1920
   if (canvas.height !== 1080) canvas.height = 1080
@@ -527,7 +533,7 @@ export function drawFrame(canvas: HTMLCanvasElement, source: Source, ms: number,
   // A shader needs the whole picture first, so then text goes on last. Otherwise text keeps its place in the order.
   const plain = scene.effects.every(e => e.item !== '')
   const texts: ((ctx: CanvasRenderingContext2D) => void)[] = []
-  const boxes = layout(scene, ms, a, v, ctx, { small, skipText, text(draw) {
+  const boxes = layout(scene, ms, a, v, ctx, { small, sample, text(draw) {
     if (!plain) return void texts.push(draw)
     enlarge(small.canvas)
     small.clearRect(0, 0, v.w, v.h)
@@ -561,19 +567,40 @@ export function contrastAt(...args: Parameters<typeof contrastSteps>) {
   return finish(contrastSteps(...args))
 }
 
+// 선을 뺀 화면에서 실제 그린 점의 가운데만 읽는다. 안 그린 부분과 화면 밖은 분모에만 넣는다.
+function strokePixels(ctx: CanvasRenderingContext2D, box: Box, { points, share, k }: Stroke) {
+  const x = Math.max(0, Math.round(box.x * S)), y = Math.max(0, Math.round(box.y * S))
+  const w = Math.min(ctx.canvas.width, Math.round((box.x + box.w) * S)) - x
+  const h = Math.min(ctx.canvas.height, Math.round((box.y + box.h) * S)) - y
+  if (w <= 0 || h <= 0) return
+  const { data } = ctx.getImageData(x, y, w, h)
+  const pixels: number[] = []
+  let total = 0
+  drawLine(() => total++, points, 1)
+  drawLine((px, py) => {
+    const u = px * k + Math.floor(k / 2) - x, v = py * k + Math.floor(k / 2) - y
+    if (u < 0 || v < 0 || u >= w || v >= h) return
+    const offset = (v * w + u) * 4
+    pixels.push(data[offset], data[offset + 1], data[offset + 2], 255)
+  }, points, share)
+  if (pixels.length) return { pixels: new Uint8ClampedArray(pixels), visible: pixels.length / 4 / total }
+}
+
 export function* contrastSteps(source: Source, id: string, a: DrawAssets, choices: Parameters<typeof lowContrast>[0][]) {
   const worst = choices.map(() => ({ share: 0, hidden: false, ms: 0, box: undefined as Box | undefined }))
   const scene = playbackScene(source)
   const item = scene.items.find(i => i.id === id)
-  if (!item || !('text' in item)) return worst
+  if (!item || 'asset' in item) return worst
   const checks = choices.map(c => lowContrast(c))
   const dims = effectsFor(scene, id).filter(e => e.effect === '딤')
   if (!checks.some(Boolean) && !dims.length) return worst
   const ctx = ctx2d()
   const end = Math.min(item.to ?? source.ms, source.ms)
-  for (let ms = Math.max(0, item.from ?? 0); ms < end; ms += 250) {
+  // 짧은 라인 드로잉은 첫 표본에서 아직 한 점도 그리지 않았을 수 있다.
+  const last = 'line' in item ? (Math.ceil(end * 60 / 1000) - 1) * 1000 / 60 : -1
+  for (let ms = Math.max(0, item.from ?? 0); ms < end; ms = ms < last ? Math.min(ms + 250, last) : ms + 250) {
     yield
-    const sample: TextSample = { id, dim: 0, lines: [] }
+    const sample: ContrastSample = { id, dim: 0, lines: [] }
     const box = drawFrame(ctx.canvas, scene, ms, a, '컷', sample).find(b => b.id === id)
     if (!box || sample.dim === 1) continue
     const fading = dims.some(e => {
@@ -581,6 +608,17 @@ export function* contrastSteps(source: Source, id: string, a: DrawAssets, choice
       return t > 0 && t < 1
     })
     const current = sample.dim && !fading ? choices.map(c => lowContrast(c, sample.dim)) : checks
+    if ('line' in item) {
+      const stroke = sample.stroke && strokePixels(ctx, box, sample.stroke)
+      if (!stroke) continue
+      current.forEach((check, i) => {
+        if (!check) return
+        const share = check(stroke.pixels) * stroke.visible
+        if (share > worst[i].share) Object.assign(worst[i], { share, hidden: share > .75, ms, box })
+      })
+      if (worst.every(row => row.hidden)) return worst
+      continue
+    }
     const areas = choices.map(() => ({ bad: 0, pair: false }))
     let total = 0
     for (const line of sample.lines) {
@@ -681,7 +719,7 @@ export function* checkSceneSteps(source: Source, a: DrawAssets, names?: IssueNam
   }
   if (scene.background && !scene.background.startsWith('#') && !a.assets[scene.background]) warn('없는 에셋', 0, [], [scene.background], [scene.background])
   for (const i of scene.items) {
-    if ('text' in i) {
+    if (!('asset' in i)) {
       const [low] = yield* contrastSteps(scene, i.id, a, [i])
       if (low.box && low.hidden) warn('묻힘', low.ms, [low.box])
     }

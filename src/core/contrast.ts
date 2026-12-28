@@ -13,6 +13,11 @@ function rgb(color: string): [number, number, number] {
 }
 const ratio = (a: number, b: number) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05)
 
+export function lineInk([r, g, b]: Uint8ClampedArray) {
+  const value = light(r, g, b)
+  return ratio(value, 1) > ratio(value, light(...rgb(INK))) ? '#ffffff' : INK
+}
+
 export function backing(color: string) {
   const value = light(...rgb(color))
   return ratio(value, 1) > ratio(value, light(...rgb('#10131f'))) ? '#ffffff' : '#10131f'

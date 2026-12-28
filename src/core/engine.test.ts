@@ -49,6 +49,34 @@ test('없어진 시작 컷은 재생 구간 처음에 한 번만 알리고 씬�
   expect((await readJson(path)).data).toEqual(scene)
 }, 10000)
 
+test('선은 전체 경로의 75%를 넘어 묻힌 경우만 끝 프레임까지 살펴 한 번 알린다', async () => {
+  const cwd = await tempProject()
+  await mkdir(join(cwd, 'scenes'))
+  await saveJson(join(cwd, 'comments.json'), [], null)
+  const scenes = [{ id: 'route', file: 'route.json', transition: '컷' }]
+  await saveJson(join(cwd, 'video.json'), { title: '항로', width: 320, height: 180, fps: 60, scenes }, null)
+  const line = (id: string, y: number, x: number, color = '#232b44') => ({ id, line: [[10, y], [x, y]], color })
+  const items = [
+    line('white25', 20, 34, '#ffffff'), line('edge', 20, 109),
+    line('white24', 40, 33, '#ffffff'), line('hidden', 40, 109),
+    line('outside', 60, 509), line('partial', 80, 109), line('late', 100, 109)
+  ]
+  const effects = [
+    { id: 'a', item: 'partial', effect: '라인 드로잉', at: { ms: 850 }, ms: 500 },
+    { id: 'b', item: 'late', effect: '라인 드로잉', at: { ms: 850 }, ms: 150 }
+  ]
+  const scene = { id: 'route', title: '별', ms: 1000, background: '#2a3350', items, effects }
+  const path = join(cwd, 'scenes/route.json')
+  await saveJson(path, scene, null)
+  const result = spawnSync(resolve('node_modules/.bin/electron'), [resolve('out/main/film.js'), 'check'], { cwd, encoding: 'utf8', timeout: 8000 })
+  expect(result.status, result.stderr).toBe(1)
+  const issues: Issue[] = JSON.parse(result.stdout)
+  expect(issues.filter(i => i.kind === '묻힘')).toMatchObject([
+    { items: ['hidden'], ms: 0 }, { items: ['late'], ms: 983 }
+  ])
+  expect((await readJson(path)).data).toEqual(scene)
+}, 10000)
+
 test('사라지는 동안에도 원래 묻힌 자막과 딤 뒤에 흐리게 남는 자막만 알린다', async () => {
   const cwd = await tempProject()
   await mkdir(join(cwd, 'scenes'))

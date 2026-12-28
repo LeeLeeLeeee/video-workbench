@@ -1,11 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { backing, INK } from '../core/contrast'
 import { contrastSteps, drawFrame, type DrawAssets } from '../core/draw'
-import type { Box, Scene, TextItem } from '../shared/types'
+import type { Box, LineItem, Scene, TextItem } from '../shared/types'
 import { schedule } from './checks'
 import { withItem } from './model'
 
 const colors = [[INK, '먹색'], ['#ffffff', '흰색'], ['#ffe9b8', '크림'], ['#ffd24d', '노랑'], ['#9fe0ff', '하늘'], ['#ff6b5e', '빨강']]
+
+export function LineColors({ scene, item, box, low, change }: {
+  scene: Scene; item: LineItem; box?: Box; low: boolean; change(next: Scene): void
+}) {
+  const left = box ? Math.max(150, Math.min(810, (box.x + box.w / 2) * 3)) : 480
+  // 선 끝에 붙인 이름 한 줄이 보이도록 띄운다.
+  const top = !box ? 12 : box.y * 3 >= 72 ? Math.min(500, box.y * 3 - 72) : Math.max(8, Math.min(500, (box.y + box.h) * 3 + 36))
+  return <div className="chips line-colors" role="group" aria-label="선 색" style={{ left, top }}
+    onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+    <span className={low ? 'low' : ''}>선 색{low && ' · 묻힘'}</span>
+    {colors.map(([color, name]) => {
+      const picked = color === item.color.toLowerCase()
+      return <button key={color} title={name} aria-label={name} aria-pressed={picked}
+        onClick={() => { if (!picked) change(withItem(scene, item.id, () => ({ ...item, color }))) }}>
+        <i style={{ background: color }} /></button>
+    })}
+  </div>
+}
 
 export function Colors({ scene, item, ms, assets, change, close, box }: {
   box: Box; scene: Scene; item: TextItem; ms: number; assets: DrawAssets; change(next: Scene): void; close(): void

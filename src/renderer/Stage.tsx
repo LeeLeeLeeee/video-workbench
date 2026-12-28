@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
+import { INK, lineInk } from '../core/contrast'
 import { drawFrame, hitItem, inside, type DrawAssets } from '../core/draw'
 import { toScene, viewAt } from '../core/motion'
-import type { AssetItem, Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
+import type { AssetItem, Box, Issue, Point, Scene, Transition } from '../shared/types'
 import { Follow, MovePath } from './MovePath'
 import { arrival, cameraGapSteps, movesFor, newMove, setPath, type Move } from './movement'
 import { schedule } from './checks'
 import type { MenuAt } from './ui'
 import { Speaker } from './PortraitPanel'
-import { Colors } from './Colors'
+import { Colors, LineColors } from './Colors'
 import { Frame } from './Compare'
-import { isAsset, isText, moveItem } from './model'
+import { isAsset, isLine, isText, moveItem } from './model'
 
 export const SCALE = 3
-const INK = '#232b44'
 export type Tool = '선택' | '에셋 추가' | '텍스트' | '라인 드로잉' | '코멘트'
 
 /** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
@@ -27,7 +27,7 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
   onSelect(id: string): void; onMenu(id: string, x: number, y: number): void
   /** 끄는 동안의 씬. 놓으면 onMove가 저장한다. */
   onChange(scene: Scene | null): void; onMove(scene: Scene): void
-  onText(at: Point): void; onLine(line: Point[]): void; onEditing(id: string, text?: string): void
+  onText(at: Point): void; onLine(line: Point[], color: string): void; onEditing(id: string, text?: string): void
   onPopup(kind: '애니메이션' | '재생 속도' | '좌우 반전', x: number, y: number): void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -35,7 +35,7 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
   const [colors, setColors] = useState(false)
   useEffect(() => setColors(false), [selected, tool, editing, locked, scene.id])
   const [boxes, setBoxes] = useState<Box[]>([])
-  const [line, setLine] = useState<LineItem['line'] | null>(null)
+  const [line, setLine] = useState<{ points: Point[]; color: string } | null>(null)
   useEffect(() => { if (canvas.current) setBoxes(drawFrame(canvas.current, scene, Math.min(ms, scene.ms - 1), assets, transition)) }, [scene, ms, assets, transition])
 
   const [gap, setGap] = useState('')
@@ -84,10 +84,14 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
     }
     if (tool === '라인 드로잉') {
       if (locked) return
+      const ctx = canvas.current!.getContext('2d')!
+      const k = zoom * 6
+      const [x, y] = start.map(n => Math.round(n / zoom) * k + Math.floor(k / 2))
+      const color = lineInk(ctx.getImageData(Math.min(ctx.canvas.width - 1, x), Math.min(ctx.canvas.height - 1, y), 1, 1).data)
       let end = start
-      follow((p) => { end = straight(start, p); setLine([start, end]) }, () => {
+      follow((p) => { end = straight(start, p); setLine({ points: [start, end], color }) }, () => {
         setLine(null)
-        if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= 4) onLine([toScene(scene, ms, start), toScene(scene, ms, end)])
+        if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= 4) onLine([toScene(scene, ms, start), toScene(scene, ms, end)], color)
       })
       return
     }
@@ -152,14 +156,14 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
           <i style={{ background: item.color ?? INK }} />글자색{low && ' · 묻힘'}</button>
         <button disabled={!onSplit} onClick={onSplit}>여기서 다음 자막</button>
       </div>}
+    {item && isLine(item) && paletteScene && !locked && !editing && tool === '선택' &&
+      <LineColors box={box} scene={paletteScene} item={item} low={low} change={onMove} />}
     {box && paletteScene && paletteItem && isText(paletteItem) && !locked && !editing && tool === '선택' &&
       <Colors box={box} scene={paletteScene} item={paletteItem} ms={ms} assets={assets} change={onMove} close={() => setColors(false)} />}
     {text && isText(text) && <textarea rows={1} autoFocus className="typing" aria-label="텍스트" defaultValue={text.text} onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
       style={{ left: text.center[0] * SCALE, top: text.center[1] * SCALE, fontSize: text.size * SCALE }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = text.text; e.currentTarget.blur() } }}
       onBlur={(e) => onEditing('', e.currentTarget.value.trim() || text.text)} />}
-    {line && <svg className="draft" viewBox="0 0 320 180"><path d={`M${line.map((p) => p.join(' ')).join('L')}`} stroke={INK} fill="none" /></svg>}
+    {line && <svg className="draft" viewBox="0 0 320 180"><path d={`M${line.points.map((p) => p.join(' ')).join('L')}`} stroke={line.color} fill="none" /></svg>}
   </div>
 }
-
-export const LINE_COLOR = INK

@@ -1,9 +1,14 @@
 import { expect, test } from 'vitest'
 import { sceneSchema } from '../shared/schema'
-import { backing, hiddenPair, INK, lowContrast } from './contrast'
+import { backing, hiddenPair, INK, lineInk, lowContrast } from './contrast'
 
 const dark = [18, 20, 32, 255]
 const white = [255, 255, 255, 255]
+test('새 선은 시작점에서 대비가 큰 팔레트 색을 쓴다', () => {
+  expect(lineInk(new Uint8ClampedArray(dark))).toBe('#ffffff')
+  expect(lineInk(new Uint8ClampedArray(white))).toBe(INK)
+})
+
 const background = new Uint8ClampedArray([...dark, ...white, ...dark, ...dark])
 test('어두운 곳의 먹색만 묻히고 테두리와 받침에 맞춰 바뀐다', () => {
   expect(lowContrast({})!(background)).toBe(.75)

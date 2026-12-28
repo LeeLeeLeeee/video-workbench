@@ -18,7 +18,8 @@ import { Bar } from './Bar'
 import { Compare } from './Compare'
 import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeNotice, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setStartCut, setLength, trimForMerge, withBackground, withItem } from './model'
 import { BACKGROUND, Sounds } from './Sounds'
-import { LINE_COLOR, Stage, type Tool } from './Stage'
+import { INK } from '../core/contrast'
+import { Stage, type Tool } from './Stage'
 import { Start } from './Start'
 import { Guide } from './Guide'
 import { Strip, type Card } from './Strip'
@@ -303,7 +304,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     if (face && !range) return setNotice('마커 사이를 한 프레임 이상 벌려 주세요.')
     const layout = face ? caption(face.foot[0] - placeFace(assets.assets[face.asset], '가운데').foot[0]) : { center }
     setEditing(add('text', id => {
-      const text = { id, text: '텍스트', ...(picked ? { speaker: picked.id } : !face && { speaker: null }), ...layout, size: face ? 13 : 9, color: LINE_COLOR, ...(range && { from: range.from, to: range.to }) }
+      const text = { id, text: '텍스트', ...(picked ? { speaker: picked.id } : !face && { speaker: null }), ...layout, size: face ? 13 : 9, color: INK, ...(range && { from: range.from, to: range.to }) }
       const next = { ...scene, ...(range && { markers: range.markers }), items: [...scene.items, text] }
       const [dark, white] = contrastAt(next, id, assets, [text, { color: '#ffffff' }])
       if (white.share < dark.share) text.color = '#ffffff'
@@ -319,9 +320,9 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     void save({ video: { ...view.video, scenes }, scenes: { [scene.id]: rest, [id]: next } })
       .then(ok => { if (ok) { setSceneId(id); setSelected(face.id); seek(0) } })
   }
-  const addLine = (line: Point[]): void => {
+  const addLine = (line: Point[], color: string): void => {
     const length = Math.min(350, scene.ms)
-    add('line', (id) => ({ ...scene, items: [...scene.items, { id, line, color: LINE_COLOR }],
+    add('line', (id) => ({ ...scene, items: [...scene.items, { id, line, color }],
       effects: [...scene.effects, { id: nextId(scene.effects.map((e) => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: Math.round(Math.min(ms, scene.ms - length)) }, ms: length }] }))
   }
   const timedItems = useMemo(() => resolveScene(scene).items, [scene])
