@@ -1,5 +1,5 @@
 import { playbackScene } from '../shared/time'
-import type { Issue, Project, Scene } from '../shared/types'
+import type { Issue, Project, Scene, SoundClip } from '../shared/types'
 
 const rate = 48000
 
@@ -65,23 +65,23 @@ export function sceneStart(scenes: Scene[], index: number) {
 function tracks(project: Project) {
   const { scenes, video, sounds, samples } = project
   const end = sceneStart(scenes, scenes.length)
-  function track(index: number, id: string, sound: string, ms: number, db: number, fadeOut = 0, fade?: [number, number]) {
+  function track(index: number, id: string, sound: string, ms: number, db: number, fadeOut = 0, pan?: SoundClip['pan'], fade?: [number, number]) {
     const start = sceneStart(scenes, index) + ms * 48
     const data = sounds && samples && Object.hasOwn(sounds, sound) && Object.hasOwn(samples, sound)
       ? samples[sound].map(channel => channel.subarray(sounds[sound].skip * 48)) : undefined
     const stop = fade ? end : start + (data?.[0].length ?? 0)
     const tail = Math.max(0, Math.min(fadeOut * 48, Math.min(stop, end) - start))
-    return { index, id, sound, ms, start, data, gain: 10 ** (db / 20), fade, stop, tail }
+    return { index, id, sound, ms, start, data, pan: data?.length === 1 ? pan : undefined, gain: 10 ** (db / 20), fade, stop, tail }
   }
   const list = scenes.flatMap((scene, i) => playbackScene(scene).sounds?.map(c =>
-    track(i, c.id, c.sound, c.at.ms, c.volume, c.fadeOut)) ?? [])
+    track(i, c.id, c.sound, c.at.ms, c.volume, c.fadeOut, c.pan)) ?? [])
   const bg = video.backgroundSound
-  if (bg) list.push(track(0, '배경음', bg.sound, 0, bg.volume, 0, bg.fade))
+  if (bg) list.push(track(0, '배경음', bg.sound, 0, bg.volume, 0, undefined, bg.fade))
   return { list, end }
 }
 
 function channelCount({ list }: ReturnType<typeof tracks>, from: number, to: number) {
-  return list.some(t => t.data?.length === 2 && t.data[0].length && t.start < to && t.stop > from) ? 2 : 1
+  return list.some(t => (t.pan || t.data?.length === 2) && t.data?.[0].length && t.start < to && t.stop > from) ? 2 : 1
 }
 
 /** 마지막 샘플은 0, 줄이기 시작하는 샘플은 원래 크기다. */
@@ -90,19 +90,21 @@ export function tailGain(remaining: number, tail: number) {
   return Math.max(0, remaining - 1) / Math.max(1, tail - 1)
 }
 
-// 모노는 좌우에 같은 크기로 한 번씩 넣고, 스테레오는 각 채널을 따로 섞는다.
+// 한쪽 스피커로도 들리도록 방향을 정한 모노의 반대쪽은 약 12 dB만 낮춘다.
 function mix(plan: ReturnType<typeof tracks>, from: number, to: number, channels = channelCount(plan, from, to)) {
   const output = Array.from({ length: channels }, () => new Float32Array(to - from))
-  for (const { start, stop, gain, data, fade, tail } of plan.list) {
+  for (const { start, stop, gain, data, pan, fade, tail } of plan.list) {
     if (!data?.[0].length || start >= to || stop <= from) continue
     const end = Math.min(stop, plan.end)
     const [rise, fall] = fade ?? [0, 0]
     const left = data[0], right = data[1] ?? left
+    const leftGain = pan === 'right' ? gain * .25 : gain
+    const rightGain = pan === 'left' ? gain * .25 : gain
     for (let i = Math.max(from, start); i < Math.min(stop, to); i++) {
       const level = tail ? tailGain(end - i, tail) : Math.min(1, rise ? i / (rise * 48) : 1, fall ? (plan.end - i - 1) / (fall * 48) : 1)
       const at = (i - start) % left.length
-      output[0][i - from] += left[at] * gain * level
-      if (channels === 2) output[1][i - from] += right[at] * gain * level
+      output[0][i - from] += left[at] * leftGain * level
+      if (channels === 2) output[1][i - from] += right[at] * rightGain * level
     }
   }
   return output

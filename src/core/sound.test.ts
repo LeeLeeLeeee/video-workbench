@@ -171,3 +171,38 @@ test('여운이 없으면 파일에 새 값이 생기지 않고 음량도 같다
   expect(mixSound(p).read()[0]).toEqual(before)
   for (const fadeOut of [-1, .5, '300']) expect(sceneSchema.safeParse({ ...scene, sounds: [{ ...clip, fadeOut }] }).success).toBe(false)
 })
+
+test('같은 모노를 양쪽에 놓으면 개별 듣기, 씬 재생과 내보내기의 방향과 여운이 같다', () => {
+  const p = fixture()
+  const scene = p.scenes[0]
+  const clip = { sound: '종', volume: 0, fadeOut: 40 }
+  scene.sounds = [{ ...clip, id: 'a', at: { ms: 0 }, pan: 'left' }, { ...clip, id: 'b', at: { ms: 200 }, pan: 'right' }]
+  expect(sceneSchema.parse(scene)).toEqual(scene)
+  const out = mixSound(p)
+  expect(out.channels).toBe(2)
+  const all = [...out.blocks()][0]
+  expect(all.map(c => c[0])).toEqual([.75, .1875])
+  expect(all.map(c => c[9600])).toEqual([.1875, .75])
+  expect(mixSound(p, 1).channels).toBe(1)
+  const played = mixSound(p, 0).read()
+  for (const { id, at } of scene.sounds) {
+    const single = mixClip(p, 0, id).read()
+    const start = 'ms' in at ? at.ms * 48 : 0
+    expect(single).toHaveLength(2)
+    single.forEach((c, i) => {
+      expect(c).toEqual(all[i].slice(start, start + c.length))
+      expect(c).toEqual(played[i].slice(start, start + c.length))
+    })
+  }
+})
+
+test('가운데 모노는 한 채널로 남고 스테레오 원본은 방향 값이 있어도 두 채널을 보존한다', () => {
+  const p = fixture()
+  const scene = p.scenes[0]
+  scene.sounds = [{ id: 'a', sound: '종', at: { ms: 0 }, volume: 0 }]
+  expect(sceneSchema.parse(scene).sounds![0]).not.toHaveProperty('pan')
+  expect(mixSound(p).channels).toBe(1)
+  scene.sounds[0].pan = 'left'
+  p.samples!.종.push(new Float32Array(48 * 140).fill(.5))
+  expect(mixSound(p).read().map(c => c[0])).toEqual([.75, .5])
+})

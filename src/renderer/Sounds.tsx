@@ -5,7 +5,7 @@ import { resolveScene } from '../shared/time'
 import type { At, Scene, SoundClip, SoundInfo, SoundLibrary, SoundSamples, Video } from '../shared/types'
 import { listen } from './audio'
 import { TRACK } from './Bar'
-import { decibels, nextId, seconds } from './model'
+import { decibels, nextId, panText, seconds } from './model'
 import { FRAME, moveStarts, unlink } from './timing'
 import { dragBy, type MenuAt, type MenuItem } from './ui'
 
@@ -97,6 +97,8 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
   const height = Math.min(30, Math.max(8, (LANES - GAP * (lanes - 1)) / lanes))
   const group = shown.filter((s) => s.scene === index && picked.includes(s.clip.id))
   const chosen = group.find((s) => s.clip.id === picked.at(-1)) ?? group[0]
+  const mono = group.every(s => samples[s.clip.sound]?.length === 1)
+  const margin = mono ? 180 : 130
   const [delta, setDelta] = useState<number | null>(null)
   const total = sceneStart(scenes, scenes.length) / 48
   const start = sceneStart(scenes, index) / 48
@@ -186,6 +188,14 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
     const { left, top } = e.currentTarget.getBoundingClientRect()
     onMenu({ x: left, y: top - items.length * 32 - 14, items })
   }
+  const directions = (['left', undefined, 'right'] as const).map(pan => ({
+    label: panText(pan), on: group.every(s => s.clip.pan === pan),
+    act: () => onSave({ ...scene, sounds: scene.sounds?.map(c => {
+      if (!picked.includes(c.id)) return c
+      const { pan: old, ...clip } = c
+      return pan ? { ...clip, pan } : clip
+    }) })
+  }))
   const skips = (name: string): MenuItem[] => {
     const now = library[name]?.skip ?? 0
     const found = samples[name] ? silenceMs(samples[name]) : 0
@@ -252,9 +262,12 @@ export function Sounds({ video, scenes, index, library, samples, ms, locked, pic
       {background && samples[background.sound] && <Wave samples={samples[background.sound].map(channel => channel.subarray((library[background.sound]?.skip ?? 0) * 48))} from={start * 48} count={scene.ms * 48} width={TRACK} height={28} gain={BACKGROUND_ZOOM * 10 ** (background.volume / 20)} on={picked.includes(BACKGROUND)} loop />}
       <span>{background ? label(background.sound) : '+ 배경음 넣기'}</span>
     </button>
-    {chosen && !locked && <div className="tune" style={{ left: Math.min(TRACK - 130, Math.max(130, px((Math.max(0, chosen.from) + Math.min(scene.ms, chosen.to)) / 2))), top: chosen.lane * (height + GAP) - 36 }}>
-      {group.length > 1 ? <span>{group.length}개 {delta ? `모두 ${Math.abs(delta)} dB ${delta < 0 ? '낮춤' : '높임'}` : '선택 · 흰 선을 끌어 함께 조절'}</span> : <>
+    {chosen && !locked && <div className="tune" style={{ left: Math.min(TRACK - margin, Math.max(margin, px((Math.max(0, chosen.from) + Math.min(scene.ms, chosen.to)) / 2))), top: chosen.lane * (height + GAP) - 36 }}>
+      {group.length > 1 ? <span>{group.length}개 {delta ? `모두 ${Math.abs(delta)} dB ${delta < 0 ? '낮춤' : '높임'}` : '선택 · 흰 선을 끌어 함께 조절'}</span> : (
         <button title="소리 크기" onClick={under(volumes(chosen.clip.volume, (volume) => onSave(setClip(chosen.clip.id, (c) => ({ ...c, volume })))))}>{decibels(chosen.clip.volume)} ▾</button>
+      )}
+      {mono && <button title="소리 방향" onClick={under(directions)}>{directions.find(d => d.on)?.label ?? '방향'} ▾</button>}
+      {group.length === 1 && <>
         <button title="파일 앞의 무음을 건너뛰는 길이. 이 소리를 쓰는 모든 곳에 적용됩니다" disabled={!library[chosen.clip.sound]} onClick={under(skips(chosen.clip.sound))}>앞 무음 {library[chosen.clip.sound]?.skip ?? 0}ms ▾</button>
         <button onClick={() => hear(chosen.clip)}>듣기</button>
       </>}

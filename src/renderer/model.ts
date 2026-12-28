@@ -11,6 +11,7 @@ export const isText = (item: Item): item is TextItem => 'text' in item
 export const isLine = (item: Item): item is LineItem => 'line' in item
 
 export const seconds = (ms: number): string => (ms / 1000).toFixed(2)
+export const panText = (pan: SoundClip['pan']): string => pan === 'left' ? '왼쪽' : pan === 'right' ? '오른쪽' : '가운데'
 export const decibels = (db: number): string => `${db > 0 ? '+' : db < 0 ? '−' : ''}${Math.abs(db)} dB`
 
 export function nextId(used: Iterable<string>, prefix: string): string {
@@ -395,6 +396,7 @@ export function changes(before: Scene, after: Scene, length: SoundLength): Chang
     const label = (b ?? a)!.sound
     const text = !a || !x ? `소리 「${label}」 추가` : !b || !y ? `소리 「${label}」 삭제` : a.sound !== b.sound ? `소리  ${a.sound} → ${b.sound}`
       : x.at.ms !== y.at.ms ? `${label}  ${seconds(x.at.ms)} → ${seconds(y.at.ms)}초` : a.volume !== b.volume ? `${label} 크기  ${decibels(a.volume)} → ${decibels(b.volume)}`
+      : a.pan !== b.pan ? `${label} 방향  ${panText(a.pan)} → ${panText(b.pan)}`
       : a.fadeOut !== b.fadeOut ? `${label} 여운  ${a.fadeOut ?? 0} → ${b.fadeOut ?? 0}ms` : `${label} 연결 바뀜`
     out.push({ item: '', text, label, before: span(x), after: span(y) })
   }

@@ -185,3 +185,12 @@ test('안쪽 동작 끝에 맞춰 줄여도 원래 끝과 구별하고 새 동�
   expect(longer.items[0]).toEqual(source.items[0])
   expect(longer.items[1]).toMatchObject({ play: [0, 5000] })
 })
+
+test('소리 방향은 마커 이동, 씬 복사와 합치기 뒤에도 남고 버전 비교에 표시된다', () => {
+  const next = structuredClone(hit)
+  next.sounds![0].pan = 'left'
+  expect(changes(hit, next, () => 40).map(c => c.text)).toEqual(['타격음 방향  가운데 → 왼쪽'])
+  const copy = moveMarker(structuredClone(next), 'hit', 410)
+  const merged = playbackScene(mergeScenes(next, copy))
+  expect(merged.sounds?.map(s => s.pan)).toEqual(['left', undefined, 'left', undefined])
+})
