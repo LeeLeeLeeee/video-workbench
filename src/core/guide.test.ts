@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Effect, Item, LineItem, Point, Scene } from '../shared/types'
-import { freeOffset, hitItem } from './draw'
+import { freeOffset, hitItem, lineHandles } from './draw'
 
 test('안내에서 물건은 빈 자리에 놓고 공간이 부족하면 겹치는 면적을 최소화한다', () => {
   const box = { id: '상자', x: 140, y: 90, w: 40, h: 40 }
@@ -68,4 +68,19 @@ test('선의 빈 곳은 원래대로 그림과 자막, 맨 뒤 배경을 고르�
   expect(hitItem(s, 0, boxes.slice(0, 2), [30, 10], '')).toBe('원')
   expect(hitItem(s, 0, boxes.slice(0, 1), [30, 10], '')).toBe('배경')
   expect(hitItem(s, 0, boxes.slice(0, 1), [30, 10], '', true)).toBe('')
+})
+
+test('꺾은선 손잡이는 이동과 카메라 확대를 적용한 칸의 중심에 놓인다', () => {
+  const bolt = line('bolt', [130, 80], [140, 100], [170, 75])
+  const s = scene([bolt],
+    { id: 'move', effect: '이동', item: bolt.id, at: { ms: 0 }, ms: 200, by: [10, -5] },
+    { id: 'cam', effect: '카메라', item: '', at: { ms: 0 }, ms: 0, zoom: 2, center: [170, 90] })
+  expect(lineHandles(s, 300, bolt)).toEqual([[101, 61], [121, 101], [181, 51]])
+})
+
+test('한 획의 절반은 모서리 개수와 무관하게 전체 길이의 절반까지 그린다', () => {
+  const s = scene([line('a', [10, 10], [20, 10], [20, 30], [90, 30])],
+    { id: 'pen', effect: '라인 드로잉', item: 'a', at: { ms: 0 }, ms: 350 })
+  expect(hitItem(s, 175, [box('a')], [40, 30], '')).toBe('a')
+  expect(hitItem(s, 175, [box('a')], [45, 30], '')).toBe('')
 })

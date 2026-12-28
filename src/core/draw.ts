@@ -1,6 +1,6 @@
 import { drawOrder } from '../shared/background'
 import { playbackScene, transitionMs } from '../shared/time'
-import type { ResolvedItem, Assets, Box, Issue, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
+import type { ResolvedItem, Assets, Box, Issue, LineItem, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
 import { checkTiming, clamp, corner, curve, effectsFor, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type IssueNames, type View } from './motion'
 import { INK as ink, hiddenPair, lowContrast, PAD_ALPHA } from './contrast'
 import { shade } from './shader'
@@ -182,6 +182,13 @@ function drawLine(plot: Plot, points: Point[], share: number) {
 function screenLine(points: Point[], s: Style, v: View) {
   const [ox, oy] = corner(v)
   return points.map(([x, y]): Point => [x + s.dx - ox, y + s.dy - oy])
+}
+
+export function lineHandles(source: Source, time: number, item: LineItem): Point[] {
+  const scene = playbackScene(source), ms = Math.min(time, scene.ms - 1)
+  const view = viewAt(scene, ms), zoom = view.k / S
+  return screenLine(item.line, styleAt(scene, item.id, ms), view)
+    .map(([x, y]) => [(x + 0.5) * zoom, (y + 0.5) * zoom])
 }
 
 export const inside = (b: Box, [x, y]: Point): boolean => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1

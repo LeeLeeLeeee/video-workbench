@@ -395,6 +395,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     void act(window.film.addComment({ scene: scene.id, item: selected, from: range[0], to: range[1], text })).then((ok) => { if (ok) endComment() })
   }
   const useTool = (next: Tool, target = selected): void => {
+    if (next === '라인 드로잉') pause()
     setTool(next)
     setNotice('')
     if (next !== '코멘트') return endComment(next === '텍스트' ? picked?.id : undefined)

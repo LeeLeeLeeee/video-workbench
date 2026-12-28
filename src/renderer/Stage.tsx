@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
-import { INK, lineInk } from '../core/contrast'
-import { drawFrame, hitItem, inside, type DrawAssets } from '../core/draw'
-import { toScene, viewAt } from '../core/motion'
+import { INK } from '../core/contrast'
+import { drawFrame, hitItem, inside, lineHandles, type DrawAssets } from '../core/draw'
+import { viewAt } from '../core/motion'
 import type { AssetItem, Box, Issue, Point, Scene, Transition } from '../shared/types'
 import { Follow, MovePath } from './MovePath'
 import { arrival, cameraGapSteps, movesFor, newMove, setPath, type Move } from './movement'
@@ -10,7 +10,8 @@ import type { MenuAt } from './ui'
 import { Speaker } from './PortraitPanel'
 import { Colors, LineColors } from './Colors'
 import { Frame } from './Compare'
-import { isAsset, isLine, isText, moveItem } from './model'
+import { isAsset, isLine, isText, moveItem, withItem } from './model'
+import { LineTool } from './LineTool'
 
 export const SCALE = 3
 export type Tool = '선택' | '에셋 추가' | '텍스트' | '라인 드로잉' | '코멘트'
@@ -35,7 +36,6 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
   const [colors, setColors] = useState(false)
   useEffect(() => setColors(false), [selected, tool, editing, locked, scene.id])
   const [boxes, setBoxes] = useState<Box[]>([])
-  const [line, setLine] = useState<{ points: Point[]; color: string } | null>(null)
   useEffect(() => { if (canvas.current) setBoxes(drawFrame(canvas.current, scene, Math.min(ms, scene.ms - 1), assets, transition)) }, [scene, ms, assets, transition])
 
   const [gap, setGap] = useState('')
@@ -50,8 +50,8 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
   const hit = (e: { clientX: number; clientY: number }) => hitItem(scene, ms, boxes, point(e, false), selected, tool === '코멘트')
   const zoom = viewAt(scene, ms).k / 6
 
-  const follow = (move: (p: Point) => void, end: () => void): void => {
-    const onMove = (e: PointerEvent): void => move(point(e))
+  const follow = (move: (p: Point) => void, end: () => void, round = true): void => {
+    const onMove = (e: PointerEvent): void => move(point(e, round))
     const up = (): void => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', up)
@@ -65,7 +65,8 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
     if (e.button !== 0) return
     if (editing && document.activeElement instanceof HTMLElement) document.activeElement.blur()
     setColors(false)
-    const start = point(e)
+    const knot = e.target instanceof SVGCircleElement ? e.target.dataset.knot : undefined
+    const start = point(e, knot === undefined)
     if (path) {
       const end = arrival(scene, path)
       const atStart = box && inside(box, start)
@@ -82,37 +83,32 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
       }, () => { if (moved) onMove(moved) })
       return
     }
-    if (tool === '라인 드로잉') {
-      if (locked) return
-      const ctx = canvas.current!.getContext('2d')!
-      const k = zoom * 6
-      const [x, y] = start.map(n => Math.round(n / zoom) * k + Math.floor(k / 2))
-      const color = lineInk(ctx.getImageData(Math.min(ctx.canvas.width - 1, x), Math.min(ctx.canvas.height - 1, y), 1, 1).data)
-      let end = start
-      follow((p) => { end = straight(start, p); setLine({ points: [start, end], color }) }, () => {
-        setLine(null)
-        if (Math.hypot(end[0] - start[0], end[1] - start[1]) >= 4) onLine([toScene(scene, ms, start), toScene(scene, ms, end)], color)
-      })
-      return
-    }
+    if (tool === '라인 드로잉') return
     if (tool === '텍스트') {
       if (!locked) onText(start)
       return
     }
-    const id = hit(e)
+    const id = knot === undefined ? hit(e) : selected
     onSelect(id)
     if (!id || tool === '코멘트' || locked) return
+    const target = scene.items.find(i => i.id === id)!
+    const by = isText(target) ? 1 : zoom
     let moved: Scene | null = null
     follow((p) => {
-      const by = isText(scene.items.find((i) => i.id === id)!) ? 1 : zoom
       const [dx, dy] = [Math.round((p[0] - start[0]) / by), Math.round((p[1] - start[1]) / by)]
-      moved = dx || dy ? moveItem(scene, id, dx, dy, assets.assets, ms) : null
+      if (!dx && !dy) moved = null
+      else if (knot !== undefined && isLine(target)) {
+        const [x, y] = target.line[Number(knot)]
+        moved = withItem(scene, id, () => ({ ...target, line: target.line.with(Number(knot), [x + dx, y + dy]) }))
+      } else moved = moveItem(scene, id, dx, dy, assets.assets, ms)
       onChange(moved)
-    }, () => { if (moved) onMove(moved) })
+    }, () => { if (moved) onMove(moved) }, knot === undefined)
   }
 
   const box = boxes.find((b) => b.id === selected)
   const item = scene.items.find((i) => i.id === selected)
+  const line = item && isLine(item) && paletteScene && !locked && !editing && tool === '선택' ? item : undefined
+  const handles = line && line.line.length > 2 ? lineHandles(scene, ms, line) : undefined
   const room = item && isAsset(item) && assets.assets[item.asset]?.room
   const paletteItem = colors && paletteScene?.items.find(i => i.id === selected)
   const text = scene.items.find((i) => i.id === editing)
@@ -132,7 +128,7 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
     {issue && <p className="why" role="status">{issue.message}</p>}
     {item && isAsset(item) && item.background && !issue && !locked && tool === '선택' &&
       <b className="why" style={{ color: "var(--act)" }}>{room ? `${room.room} · ${room.game} · ${room.edition}판` : `${item.asset} · 겹 ${scene.items.filter(i => isAsset(i) && i.background === item.background).length}장`}</b>}
-    {box && !editing && !(item && isAsset(item) && item.background) && <Frame box={box} tone="on" scale={SCALE} />}
+    {box && !handles && !editing && !(item && isAsset(item) && item.background) && <Frame box={box} tone="on" scale={SCALE} />}
     {box && badge && <b className="badge" style={{ left: Math.max(18, Math.min(942, (box.x + box.w) * SCALE + 4)), top: Math.max(18, Math.min(522, box.y * SCALE - 4)) }}>{badge}</b>}
     {!path && box && item && isAsset(item) && !item.background && !assets.assets[item.asset]?.portrait && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
       style={{ left: Math.min(730, Math.max(230, (box.x + box.w / 2) * SCALE)), top: box.y * SCALE < 42 ? Math.min(504, (box.y + box.h) * SCALE + 6) : box.y * SCALE - 42 }}>
@@ -156,14 +152,18 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
           <i style={{ background: item.color ?? INK }} />글자색{low && ' · 묻힘'}</button>
         <button disabled={!onSplit} onClick={onSplit}>여기서 다음 자막</button>
       </div>}
-    {item && isLine(item) && paletteScene && !locked && !editing && tool === '선택' &&
-      <LineColors box={box} scene={paletteScene} item={item} low={low} change={onMove} />}
+    {handles && <svg className="draft" viewBox="0 0 320 180">
+      <polyline points={handles.join(' ')} stroke="var(--act)" strokeWidth=".6" strokeDasharray="2 2" fill="none" />
+      {handles.map(([cx, cy], i) => <circle key={i} className="knot" data-knot={i} cx={cx} cy={cy} r="2" />)}
+    </svg>}
+    {line && paletteScene && <LineColors box={box} scene={paletteScene} item={line} low={low} change={onMove} />}
     {box && paletteScene && paletteItem && isText(paletteItem) && !locked && !editing && tool === '선택' &&
       <Colors box={box} scene={paletteScene} item={paletteItem} ms={ms} assets={assets} change={onMove} close={() => setColors(false)} />}
     {text && isText(text) && <textarea rows={1} autoFocus className="typing" aria-label="텍스트" defaultValue={text.text} onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
       style={{ left: text.center[0] * SCALE, top: text.center[1] * SCALE, fontSize: text.size * SCALE }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = text.text; e.currentTarget.blur() } }}
       onBlur={(e) => onEditing('', e.currentTarget.value.trim() || text.text)} />}
-    {line && <svg className="draft" viewBox="0 0 320 180"><path d={`M${line.points.map((p) => p.join(' ')).join('L')}`} stroke={line.color} fill="none" /></svg>}
+    {tool === '라인 드로잉' && !locked && paletteScene &&
+      <LineTool key={`${scene.id}:${ms}`} scene={scene} ms={ms} canvas={canvas} point={point} straight={straight} save={onLine} />}
   </div>
 }
