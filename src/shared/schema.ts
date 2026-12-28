@@ -11,19 +11,18 @@ const markerRef = z.strictObject({ marker: id, plus: z.int().optional() })
 const at = z.union([z.strictObject({ ms }), markerRef, z.strictObject({ after: id, plus: z.int().optional() })])
 const boundary = z.union([ms, markerRef]).optional()
 const base = { id, from: boundary, to: boundary }
+const beforeTrim = z.strictObject({ from: boundary, to: boundary }).optional()
 const item = z.union([
   z.strictObject({
-    ...base, asset: name, animation: name, speed: z.number().positive(), startCut: z.int().positive().optional(),
+    ...base, beforeTrim, asset: name, animation: name, speed: z.number().positive(), startCut: z.int().positive().optional(),
     flip: z.boolean(), scale: z.number().positive(), foot: point,
     play: z.tuple([ms, ms]).refine(([a, b]) => a < b).optional(),
     depth: z.number().min(0).max(4).optional(), tile: z.boolean().optional(), background: id.optional()
   }).refine(i => Number.isSafeInteger(i.scale) || (i.background && i.scale < 1), '배경만 1배보다 작게 놓을 수 있습니다.'),
   z.strictObject({ ...base, text: name, speaker: id.nullish(), wrap: z.int().positive().optional(), center: point, size: z.int().positive(), color: color.optional(),
     edge: z.strictObject({ kind: z.enum(['테두리', '받침']), color }).optional() }),
-  z.strictObject({ ...base, line: z.array(point).min(2), color,
-    beforeTrim: z.strictObject({ from: boundary, to: boundary }).optional()
-  }).refine(i => !i.beforeTrim || (typeof i.from === 'number' && i.to === undefined), '가려진 선의 시작 시각을 확인하세요.')
-])
+  z.strictObject({ ...base, line: z.array(point).min(2), color, beforeTrim })
+]).refine(i => !('beforeTrim' in i && i.beforeTrim) || (typeof i.from === 'number' && i.to === undefined), '가려진 항목의 시작 시각을 확인하세요.')
 const effectBase = { id, item: id, at, ms: z.int().positive().optional(), until: markerRef.optional() }
 const screenBase = { ...effectBase, item: z.literal(''), cut: ms.optional() }
 const ease = z.enum(['가속', '감속', '부드럽게']).optional()

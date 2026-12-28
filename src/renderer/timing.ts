@@ -98,7 +98,7 @@ export function detach(scene: Scene, lost: (ref: Ref, id: string) => boolean): S
     const start = gone(original.from, item.id), end = gone(original.to, item.id)
     if (!start && !end) return item
     const edges = { ...(start && { from }), ...(end && { to }) }
-    if ('line' in item && item.beforeTrim) return { ...item, beforeTrim: { ...item.beforeTrim, ...edges } }
+    if ('beforeTrim' in item && item.beforeTrim) return { ...item, beforeTrim: { ...item.beforeTrim, ...edges } }
     return { ...item, ...edges }
   })
   const sounds = scene.sounds?.map((s, i): SoundClip => (gone(s.at, s.id) ? { ...s, at: { ms: Math.max(0, now.sounds![i]!.at.ms) } } : s))

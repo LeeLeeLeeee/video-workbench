@@ -54,7 +54,7 @@ export function resolveScene(scene: Scene): ResolvedScene {
 }
 
 export function originalItem(item: Item): Item {
-  if (!('line' in item) || !item.beforeTrim) return item
+  if (!('beforeTrim' in item) || !item.beforeTrim) return item
   const { beforeTrim, from, to, ...rest } = item
   return { ...rest, ...beforeTrim }
 }
@@ -64,9 +64,13 @@ export function originalTiming(scene: Scene): Scene {
   return scene.items.some(i => 'beforeTrim' in i) ? { ...scene, items: scene.items.map(originalItem) } : scene
 }
 
-export function drawingStarts(scene: ResolvedScene) {
+export const lastFrameMs = (ms: number) => (Math.round(ms * 60 / 1000) - 1) * 1000 / 60
+
+export function appearanceStarts(scene: ResolvedScene) {
   const starts = new Map<string, number>()
   for (const e of scene.effects) {
+    // styleAt은 리빌을 만날 때마다 보이는 양을 덮어쓴다. 시각순으로 정렬하지 않는다.
+    if (e.effect === '리빌') starts.set(e.item, e.at.ms)
     if (e.effect === '라인 드로잉') starts.set(e.item, Math.min(starts.get(e.item) ?? Infinity, e.at.ms))
   }
   return starts
@@ -83,16 +87,19 @@ export function afterTimingEdit(before: Scene, next: Scene): Scene {
     if (!('play' in i) || i.play?.[1] !== fullMs) return i
     return { ...i, play: [i.play[0], next.ms] }
   })
-  // 선을 그리는 효과가 모두 잘리면 완성된 선만 남는다. 원래 양끝은 마커 연결까지 보관한다.
+  // 등장 효과가 잘리면 완성된 선이나 그림이 처음부터 보인다. 원래 양끝은 마커 연결까지 보관한다.
   if (scene.ms < before.ms || scene.items.some(i => 'beforeTrim' in i)) {
-    const starts = drawingStarts(resolveScene(scene))
+    const starts = appearanceStarts(resolveScene(scene))
+    const last = lastFrameMs(scene.ms)
     scene.items = scene.items.map((item): Item => {
-      if (!('line' in item) || (scene.ms >= before.ms && !item.beforeTrim)) return item
+      if ('text' in item || (scene.ms >= before.ms && !item.beforeTrim)) return item
       const start = starts.get(item.id)
-      const original = originalItem(item)
-      if (start === undefined || start < scene.ms) return original
-      const { from, to, ...line } = item
-      return { ...line, from: start, beforeTrim: item.beforeTrim ?? { ...(from !== undefined && { from }), ...(to !== undefined && { to }) } }
+      if (start === undefined) return originalItem(item)
+      // 시작 프레임의 리빌 진행률은 0이다. 다음 프레임이 없으면 끝까지 가려 둔다.
+      const pending = 'asset' in item && scene.fullMs && start > 0 && start >= last
+      if (start < scene.ms && !pending) return originalItem(item)
+      const { from, to, ...rest } = item
+      return { ...rest, from: Math.max(start, scene.ms), beforeTrim: item.beforeTrim ?? { ...(from !== undefined && { from }), ...(to !== undefined && { to }) } }
     })
   }
   if (!next.sounds?.length) return scene
@@ -115,9 +122,11 @@ export function playbackScene(source: Scene): ResolvedScene {
   const scene = resolveScene(source)
   const effects = scene.effects.filter(e => e.at.ms < scene.ms)
   const followed = new Set(effects.map(e => 'follow' in e ? e.follow : undefined))
+  // 리빌로 가린 그림 뒤에 그리던 입자와 스피드 라인의 순서도 보존한다.
   const result = {
     ...scene,
-    items: scene.items.filter(i => (i.from ?? 0) < scene.ms || followed.has(i.id)),
+    items: scene.items.filter(i => (i.from ?? 0) < scene.ms || followed.has(i.id)
+      || ('asset' in i && i.beforeTrim && effects.some(e => 'behind' in e && e.behind === i.id))),
     effects,
     markers: scene.markers?.filter(m => m.ms <= scene.ms),
     sounds: scene.sounds?.filter(s => !s.hidden || s.at.ms < scene.ms)

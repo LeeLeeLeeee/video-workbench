@@ -1,6 +1,6 @@
 // 씬 값을 계산하는 함수. 화면과 파일을 모른다.
 import { drawOrder, isLayer, layersOf } from '../shared/background'
-import { afterTimingEdit, originalItem, resolveScene, transitionMs } from '../shared/time'
+import { afterTimingEdit, lastFrameMs, originalItem, resolveScene, transitionMs } from '../shared/time'
 import { corner, elapsed, shift as offsetAt, viewAt } from '../core/motion'
 import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Motion, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Transition, Video } from '../shared/types'
 import { detach, FRAME, keepEnds, linkedTo } from './timing'
@@ -24,7 +24,7 @@ export function nextId(used: Iterable<string>, prefix: string): string {
 export function lineTiming(scene: Scene, ms: number) {
   const start = Math.round(ms)
   // 내보내는 마지막 프레임은 씬 끝보다 이르다. 효과 길이는 정수 ms로 저장한다.
-  const last = (Math.round(scene.ms * 60 / 1000) - 1) * 1000 / 60
+  const last = lastFrameMs(scene.ms)
   const duration = Math.floor(elapsed(scene, start, last))
   if (duration >= FRAME) return { start, duration: Math.min(350, duration), notice: '' }
   const notice = start > last
@@ -291,7 +291,7 @@ export function mergeScenes(a: Scene, b: Scene): Scene {
       ...i, id: itemIds.get(i.id)!,
       ...(isText(i) && i.speaker && { speaker: itemIds.get(i.speaker)! }),
       ...(isAsset(i) && i.background && { background: itemIds.get(i.background) }),
-      ...edges(i), ...('line' in i && i.beforeTrim && { beforeTrim: edges(i.beforeTrim) }),
+      ...edges(i), ...('beforeTrim' in i && i.beforeTrim && { beforeTrim: edges(i.beforeTrim) }),
       ...(isAsset(i) && i.play && { play: [i.play[0] + a.ms, i.play[1] + a.ms] as [number, number] })
     }))
   ]

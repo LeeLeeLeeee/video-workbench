@@ -711,6 +711,8 @@ export function* checkSceneSteps(source: Source, a: DrawAssets, names?: IssueNam
   const layers = new Set(scene.items.filter(i => 'asset' in i && i.depth !== undefined).map(i => i.id))
   // 카메라 구도와 관계없이 자막은 화면에 고정된다.
   const captions = new Set(scene.items.filter(i => 'text' in i).map(i => i.id))
+  // 옛 씬에 앞선 리빌이나 사라지는 효과가 남아 있으면 실제로 보인 첫 프레임만 알린다.
+  const seen = source.effects.length > scene.effects.length ? new Map<string, number>() : undefined
   const readable = new Set<string>()
   const clipped = new Map<string, { ms: number; box: Box }>()
   const onScreen = (b: Box) => b.x < 320 && b.x + b.w > 0 && b.y < 180 && b.y + b.h > 0
@@ -761,7 +763,10 @@ export function* checkSceneSteps(source: Source, a: DrawAssets, names?: IssueNam
   for (let n = 0; n < Math.round(scene.ms * 60 / 1000); n++) {
     yield
     const ms = n * 1000 / 60
-    const boxes = layout(scene, ms, a, viewAt(scene, ms), ctx).filter(b => !layers.has(b.id))
+    const boxes = layout(scene, ms, a, viewAt(scene, ms), ctx).filter(b => {
+      if (seen && !seen.has(b.id) && onScreen(b)) seen.set(b.id, Math.round(ms))
+      return !layers.has(b.id)
+    })
     if (!layers.size && !boxes.some(onScreen)) warn('빈 화면', ms, [])
     for (const [idx, b] of boxes.entries()) {
       checkFrame(b, ms)
@@ -777,5 +782,5 @@ export function* checkSceneSteps(source: Source, a: DrawAssets, names?: IssueNam
   for (const [id, first] of clipped) {
     if (!readable.has(id)) warn('화면 밖', first.ms, [first.box])
   }
-  return [...checkTiming(source, scene, names), ...issues.values()]
+  return [...checkTiming(source, scene, names, seen), ...issues.values()]
 }

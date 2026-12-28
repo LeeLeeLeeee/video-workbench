@@ -1,4 +1,4 @@
-import { drawingStarts, playbackScene, resolveScene } from '../shared/time'
+import { appearanceStarts, playbackScene, resolveScene } from '../shared/time'
 // Where things are at a given time. Pure numbers, no canvas. The same scene and time always give the same answer.
 import type { Ease, Issue, ResolvedEffect as Effect, Item, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect } from '../shared/types'
 
@@ -81,20 +81,22 @@ export interface IssueNames {
   markers: Map<string, string>
 }
 
-export function checkTiming(source: Source, scene = playbackScene(source), names?: IssueNames): Issue[] {
+export function checkTiming(source: Source, scene = playbackScene(source), names?: IssueNames, seen?: Map<string, number>): Issue[] {
   const label = (id: string) => names?.effects.get(id) ?? id
   const issues: Issue[] = []
   function warn(id: string, ms: number, message: string) {
     issues.push({ scene: scene.id, ms, kind: '시각', items: [id], boxes: [], message: label(id) + ' · ' + message })
   }
-  const starts = drawingStarts(resolveScene(source))
+  const starts = appearanceStarts(resolveScene(source))
   for (const item of scene.items) {
     const start = starts.get(item.id)
-    const from = Math.max(0, item.from ?? 0)
-    if (start === undefined || start < scene.ms || from >= Math.min(scene.ms, item.to ?? Infinity)) continue
+    if (start === undefined || start < scene.ms) continue
+    const from = 'asset' in item && seen ? seen.get(item.id) : Math.max(0, item.from ?? 0)
+    if (from === undefined || from >= Math.min(scene.ms, item.to ?? Infinity)) continue
+    const what = 'line' in item ? '잘린 뒤에 시작하는 선이' : '리빌이 잘려 그림이'
     const when = from ? from + 'ms부터' : '처음부터'
     issues.push({ scene: scene.id, ms: from, kind: '시각', items: [item.id], boxes: [],
-      message: (names?.items.get(item.id) ?? item.id) + ` · 잘린 뒤에 시작하는 선이 ${when} 보입니다. 씬을 늘렸다 다시 줄이세요.` })
+      message: (names?.items.get(item.id) ?? item.id) + ` · ${what} ${when} 보입니다. 씬을 늘렸다 다시 줄이세요.` })
   }
   const pauses = scene.effects.filter(e => e.effect === '히트스톱' || e.effect === '슬로 모션')
   pauses.sort((a, b) => a.at.ms - b.at.ms)
