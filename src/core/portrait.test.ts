@@ -71,3 +71,16 @@ test('표정과 연결된 글과 리빌을 옮기고 히트스톱 연결을 끊�
 test('얼굴 마지막 행이 bottom과 같아도 된다', () => {
   expect(fitsPortrait({ ...asset.portrait!, face: [0,40,150,152], bottom: 191 }, asset.motions)).toBe(true)
 })
+
+test('씬 끝의 짧은 판정 구간에서 대사와 표정을 앞 마커에 넣지 않는다', () => {
+  const notices: string[] = []
+  const notice = (s: string) => notices.push(s)
+  const s: Scene = { id: 's', title: '판정', ms: 4000, items: [face], effects: [],
+    markers: [{ id: 'go', name: '출발', ms: 2990 }, { id: 'end', name: '판정', ms: 3990 }] }
+  expect(dialogue(s, 3989)?.from.marker).toBe('go')
+  expect(dialogue(s, 3990, notice)).toBeUndefined()
+  expect(express(s, face, 3999, '화남', notice)).toBe(s)
+  expect(notices).toEqual([expect.stringContaining('10ms'), expect.stringContaining('10ms')])
+  expect(dialogue({ ...s, ms: 4007 }, 4000)?.from.marker).toBe('end')
+  expect(dialogue({ ...s, markers: [] }, 3990)).toBeUndefined()
+})

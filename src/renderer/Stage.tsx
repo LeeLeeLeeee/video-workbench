@@ -19,8 +19,8 @@ export type Tool = '선택' | '에셋 추가' | '텍스트' | '라인 드로잉'
 /** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
 const straight = ([ax, ay]: Point, [bx, by]: Point): Point => [Math.abs(bx - ax) < 4 ? ax : bx, Math.abs(by - ay) < 4 ? ay : by]
 
-export function Stage({ characters, path, pickPath, menu, scene, ms, transition, assets, tool, selected, editing, splitting, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
-  characters: AssetItem[]; path?: Move; pickPath(move?: Move): void; menu(value: MenuAt): void
+export function Stage({ characters, path, pickPath, onNotice, menu, scene, ms, transition, assets, tool, selected, editing, splitting, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
+  characters: AssetItem[]; path?: Move; pickPath(move?: Move): void; onNotice(message: string): void; menu(value: MenuAt): void
   scene: Scene; ms: number; transition: Transition; assets: DrawAssets; tool: Tool; selected: string; editing: string; splitting: boolean; locked: boolean
   issue?: Issue; badge?: string
   low: boolean; paletteScene?: Scene
@@ -138,7 +138,7 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
         <svg viewBox="0 0 28 18" width="28"><path d="M14 0v18" stroke="#a7a7ad" /><path className={item.flip ? 'empty' : ''} d="M10 3v12H1z" /><path className={item.flip ? '' : 'empty'} d="M18 3v12h9z" /></svg></button>
       <button onClick={() => {
         const moves = movesFor(scene, item.id)
-        pickPath(moves.findLast(m => m.at.ms <= ms) ?? moves[0] ?? newMove(scene, item))
+        pickPath(moves.findLast(m => m.at.ms <= ms) ?? moves[0] ?? newMove(scene, item, onNotice))
       }}>이동</button>
       <Follow scene={scene} item={item} save={onMove} />
     </div>}

@@ -38,7 +38,7 @@ export type AssetItem = Base & {
 }
 /** speaker는 씬 안 인물 ID다. null은 해설, 생략은 화자를 지정하지 않은 옛 자막이다. */
 export type TextItem = Base & { text: string; speaker?: string | null; wrap?: number; center: Point; size: number; color?: string; edge?: { kind: '테두리' | '받침'; color: string } }
-export type LineItem = Base & { line: Point[]; color: string }
+export type LineItem = Base & { line: Point[]; color: string; beforeTrim?: Pick<Base, 'from' | 'to'> }
 export type Item = AssetItem | TextItem | LineItem
 export type Ease = '가속' | '감속' | '부드럽게'
 type EffectBase = { id: string; at: At } & ({ ms: number; until?: never } | { until: MarkerRef; ms?: never })

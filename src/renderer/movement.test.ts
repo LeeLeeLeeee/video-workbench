@@ -20,7 +20,7 @@ const finish = (scene: Scene, assets: Assets): string => {
 
 test('동작을 재생하는 구간으로 시작하고 보폭, 배율과 빠르기로 권장 거리를 구한다', () => {
   const item: AssetItem = { ...actor, scale: 2, speed: 1.5, play: [300, 1300] }
-  const move = newMove(scene, item)
+  const move = newMove(scene, item)!
   expect(move).toMatchObject({ at: { ms: 300 }, ms: 1000 })
   expect(strideDistance(scene, item, move, assets)).toBe(120)
   expect(strideDistance(scene, item, move, {})).toBeUndefined()
@@ -59,7 +59,7 @@ test('이동의 끝을 당기면 도착 마커와 거기에 붙은 효과가 함
 
 test('따라가기는 처음 구도를 유지한다. 인물 위치를 고치거나 대상을 바꿔도 카메라가 중복되지 않는다', () => {
   const other: AssetItem = { ...actor, id: 'second', foot: [200, 155] }
-  const s = setPath({ ...scene, items: [actor, other] }, { ...newMove(scene, actor), by: [100, 0] })
+  const s = setPath({ ...scene, items: [actor, other] }, { ...newMove(scene, actor)!, by: [100, 0] })
   const follow = toggleFollow(s, actor)
   expect(toggleFollow(follow, actor)).toEqual(s)
   expect(viewAt(follow, 0)).toEqual(viewAt(s, 0))
@@ -80,7 +80,7 @@ test('기존 카메라에서 따라가기만 끄면 확대와 구도가 남는�
 test('가로 반복 겹은 세로가 모자란 만큼만, 고정 겹은 가로도 알린다', () => {
   const layer: AssetItem = { ...actor, id: 'bg', asset: '노을', animation: '앞', background: 'bg', depth: 1.3, foot: [160, 180] }
   const gap = (tile: boolean, dy: number) => finish(toggleFollow(setPath({ ...scene, items: [actor, { ...layer, tile }] },
-    { ...newMove(scene, actor), ms: 1000, by: [60, dy] }), actor), assets)
+    { ...newMove(scene, actor)!, ms: 1000, by: [60, dy] }), actor), assets)
   expect(gap(true, 0)).toBeFalsy()
   expect(gap(true, 10)).toContain('아래에 13px 부족')
   expect(gap(false, 0)).toContain('오른쪽에 78px 부족')
@@ -149,7 +149,7 @@ test('겹친 이동과 멈춤은 씬 끝까지 재생한 변위를 쓰고 다음
 })
 
 test('감속 없는 이동과 화면 밖으로 나가는 이동에는 새 검사 안내를 붙이지 않는다', () => {
-  const move = { ...newMove(scene, actor), by: [400, 0] as [number, number] }
+  const move = { ...newMove(scene, actor)!, by: [400, 0] as [number, number] }
   const plain = setPath(scene, move)
   expect(arrival(plain, move)).toEqual({ ms: 2000, by: move.by, ghost: move.by })
   expect(checkTiming(plain)).toEqual([])
@@ -159,7 +159,7 @@ test('감속 없는 이동과 화면 밖으로 나가는 이동에는 새 검사
 })
 
 test('멈춘 채로 씬이 끝나면 출발 자리에 남고, 경계에 도착하면 늦지 않는다', () => {
-  const move = { ...newMove(scene, actor), by: [80, 0] as [number, number] }
+  const move = { ...newMove(scene, actor)!, by: [80, 0] as [number, number] }
   const s: Scene = { ...scene, effects: [move, { id: 'stop', effect: '히트스톱', item: '', at: { ms: 0 }, ms: 2000 }] }
   expect(arrival(s, move)).toMatchObject({ ms: 4000, by: move.by, ghost: [0, 0] })
   expect(checkTiming(s)).toHaveLength(1)
@@ -167,4 +167,15 @@ test('멈춘 채로 씬이 끝나면 출발 자리에 남고, 경계에 도착�
   const full = { ...s, ms: 4000 }
   expect(arrival(full, move)).toEqual({ ms: 4000, by: move.by, ghost: move.by })
   expect(checkTiming(full)).toEqual([])
+})
+
+test('새 이동은 재생과 표시가 한 프레임도 겹치지 않으면 만들지 않는다', () => {
+  const notices: string[] = []
+  for (const left of [-10, 0, 10, 16, 17]) {
+    const item: AssetItem = { ...actor, from: 100, to: 1800, play: [1800 - left, 2500] }
+    const move = newMove({ ...scene, items: [item] }, item, message => notices.push(message))
+    if (left === 17) expect(move).toMatchObject({ at: { ms: 1783 }, ms: 17 })
+    else expect(move).toBeUndefined()
+  }
+  expect(notices.map(s => s.match(/\d+ms/)?.[0])).toEqual(['0ms', '0ms', '10ms', '16ms'])
 })

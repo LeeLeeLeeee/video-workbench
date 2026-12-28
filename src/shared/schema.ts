@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Comment, Scene, SoundLibrary, Video } from './types'
-import { resolveScene } from './time'
+import { originalTiming, resolveScene } from './time'
 
 const name = z.string().min(1)
 const id = name.regex(/^[\p{L}\p{N}_-]+$/u)
@@ -20,7 +20,9 @@ const item = z.union([
   }).refine(i => Number.isSafeInteger(i.scale) || (i.background && i.scale < 1), '배경만 1배보다 작게 놓을 수 있습니다.'),
   z.strictObject({ ...base, text: name, speaker: id.nullish(), wrap: z.int().positive().optional(), center: point, size: z.int().positive(), color: color.optional(),
     edge: z.strictObject({ kind: z.enum(['테두리', '받침']), color }).optional() }),
-  z.strictObject({ ...base, line: z.array(point).min(2), color })
+  z.strictObject({ ...base, line: z.array(point).min(2), color,
+    beforeTrim: z.strictObject({ from: boundary, to: boundary }).optional()
+  }).refine(i => !i.beforeTrim || (typeof i.from === 'number' && i.to === undefined), '가려진 선의 시작 시각을 확인하세요.')
 ])
 const effectBase = { id, item: id, at, ms: z.int().positive().optional(), until: markerRef.optional() }
 const screenBase = { ...effectBase, item: z.literal(''), cut: ms.optional() }
@@ -71,7 +73,7 @@ const sceneShape = z.strictObject({
   allowOverlap: z.array(z.tuple([id, id])).optional(),
   background: name.optional()
 }).superRefine((scene, ctx) => {
-  try { resolveScene(scene as Scene) }
+  try { resolveScene(originalTiming(scene as Scene)) }
   catch (err) { ctx.addIssue({ code: 'custom', message: (err as Error).message }) }
   for (const i of scene.items) {
     if (!('text' in i) || !i.speaker) continue

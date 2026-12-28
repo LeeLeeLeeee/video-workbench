@@ -1,5 +1,5 @@
 // 마커와 연결된 시각을 고치는 함수. 화면과 파일을 모른다.
-import { afterTimingEdit, resolveScene } from '../shared/time'
+import { afterTimingEdit, originalItem, originalTiming, resolveScene } from '../shared/time'
 import type { At, Effect, Item, Marker, MarkerRef, Scene, SoundClip } from '../shared/types'
 
 /** 60fps 한 프레임보다 짧지 않은 가장 작은 정수. */
@@ -30,14 +30,14 @@ export function linkedTo(scene: Scene, marker: string): Linked {
     endOf: scene.markers?.find(m => m.id === marker)?.endOf,
     effects: scene.effects.filter(moves).map((e) => e.id),
     sounds: (scene.sounds ?? []).filter((s) => start(s.at)).map((s) => s.id),
-    items: scene.items.filter((i) => edge(i.from) || edge(i.to)).map((i) => i.id)
+    items: scene.items.map(originalItem).filter((i) => edge(i.from) || edge(i.to)).map((i) => i.id)
   }
 }
 
 /** 끝을 맞춘 것이 한 프레임보다 짧아지거나, 시작이 씬 앞으로 나가면 안 된다. */
 function fits(scene: Scene): boolean {
   try {
-    const { effects, sounds } = resolveScene(scene)
+    const { effects, sounds } = resolveScene(originalTiming(scene))
     return [...effects, ...sounds ?? []].every((e) => e.at.ms >= 0)
   } catch {
     return false
@@ -84,7 +84,7 @@ export function moveStarts(scene: Scene, ids: Pick<Linked, 'effects' | 'sounds'>
 
 /** `lost`인 연결을 푼다. 지금 시각이 ms로 남아 화면과 소리는 그대로다. */
 export function detach(scene: Scene, lost: (ref: Ref, id: string) => boolean): Scene {
-  const now = resolveScene(scene)
+  const now = resolveScene(originalTiming(scene))
   const gone = (ref: Ref | number | undefined, id: string): boolean => typeof ref === 'object' && !('ms' in ref) && lost(ref, id)
   const effects = scene.effects.map((e, i): Effect => {
     const at = gone(e.at, e.id) ? { ms: Math.max(0, now.effects[i]!.at.ms) } : e.at
@@ -94,8 +94,12 @@ export function detach(scene: Scene, lost: (ref: Ref, id: string) => boolean): S
   })
   const items = scene.items.map((item, i): Item => {
     const { from, to } = now.items[i]!
-    if (!gone(item.from, item.id) && !gone(item.to, item.id)) return item
-    return { ...item, ...(gone(item.from, item.id) && { from }), ...(gone(item.to, item.id) && { to }) }
+    const original = originalItem(item)
+    const start = gone(original.from, item.id), end = gone(original.to, item.id)
+    if (!start && !end) return item
+    const edges = { ...(start && { from }), ...(end && { to }) }
+    if ('line' in item && item.beforeTrim) return { ...item, beforeTrim: { ...item.beforeTrim, ...edges } }
+    return { ...item, ...edges }
   })
   const sounds = scene.sounds?.map((s, i): SoundClip => (gone(s.at, s.id) ? { ...s, at: { ms: Math.max(0, now.sounds![i]!.at.ms) } } : s))
   return { ...scene, effects, items, ...(sounds && { sounds }) }

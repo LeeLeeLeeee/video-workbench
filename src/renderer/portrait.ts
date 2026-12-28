@@ -21,9 +21,9 @@ export function resizeAsset(item: AssetItem, asset: Asset, scale: number): Asset
   return { ...item, scale, foot: [x, y + margin * (scale - item.scale)] }
 }
 
-export function dialogue(scene: Scene, ms: number) {
+export function dialogue(scene: Scene, ms: number, notice?: (message: string) => void) {
   const markers = [...scene.markers ?? []].sort((a, b) => a.ms - b.ms)
-  const at = Math.min(Math.round(ms), scene.ms - FRAME)
+  const at = Math.min(Math.round(ms), scene.ms)
   function create(time: number, name: string) {
     const marker = { id: nextId(markers.map(m => m.id), 'talk'), name, ms: time }
     markers.push(marker)
@@ -31,12 +31,15 @@ export function dialogue(scene: Scene, ms: number) {
   }
   const start = markers.findLast(m => m.ms <= at) ?? create(Math.max(0, at), '대사')
   const end = markers.find(m => m.ms > at && m.ms <= scene.ms) ?? create(scene.ms, '끝')
-  if (end.ms - start.ms < FRAME) return
+  if (end.ms - start.ms < FRAME) {
+    notice?.(`이 구간에 ${end.ms - start.ms}ms 남았습니다. 씬을 늘리거나 마커 사이를 벌리세요.`)
+    return
+  }
   return { markers, from: { marker: start.id }, to: { marker: end.id } }
 }
 
-export function express(scene: Scene, item: AssetItem, ms: number, animation: string): Scene {
-  const range = dialogue(scene, ms)
+export function express(scene: Scene, item: AssetItem, ms: number, animation: string, notice?: (message: string) => void): Scene {
+  const range = dialogue(scene, ms, notice)
   if (!range) return scene
   const { markers, from, to } = range
   const now = resolveScene(scene)

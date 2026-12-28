@@ -1,6 +1,6 @@
 // 씬 값을 계산하는 함수. 화면과 파일을 모른다.
 import { drawOrder, isLayer, layersOf } from '../shared/background'
-import { afterTimingEdit, resolveScene, transitionMs } from '../shared/time'
+import { afterTimingEdit, originalItem, resolveScene, transitionMs } from '../shared/time'
 import { corner, elapsed, shift as offsetAt, viewAt } from '../core/motion'
 import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Motion, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Transition, Video } from '../shared/types'
 import { detach, FRAME, keepEnds, linkedTo } from './timing'
@@ -224,7 +224,7 @@ export function trimForMerge(source: Scene): Scene {
     const { from, to } = now.items[n]
     // 앞 씬의 카메라와 그리기 순서에 필요한 기준점은 화면에 나오지 않게 남긴다.
     if ((from ?? 0) >= ms && !targets.has(item.id)) return []
-    if ((from ?? 0) >= ms) return [{ ...item, from: 0, to: 0, ...(isAsset(item) && { play: undefined }) }]
+    if ((from ?? 0) >= ms) return [{ ...originalItem(item), from: 0, to: 0, ...(isAsset(item) && { play: undefined }) }]
     const i = (to ?? 0) > ms ? { ...item, to: ms } : item
     if (!isAsset(i) || !i.play || i.play[1] <= ms) return [i]
     return [{ ...i, play: i.play[0] < ms ? [i.play[0], ms] : undefined }]
@@ -275,6 +275,10 @@ export function mergeScenes(a: Scene, b: Scene): Scene {
   const ref = (r: MarkerRef): MarkerRef => ({ ...r, marker: markerIds.get(r.marker)! })
   // 마커가 통째로 옮겨지므로 마커나 히트스톱에 연결된 시각은 이름만 바꾼다.
   const at = (t: At): At => ('ms' in t ? { ms: t.ms + a.ms } : 'marker' in t ? ref(t) : { ...t, after: effectIds.get(t.after)! })
+  const edges = (i: Pick<Item, 'from' | 'to'>) => ({
+    from: typeof i.from === 'object' ? ref(i.from) : (i.from ?? 0) + a.ms,
+    to: typeof i.to === 'object' ? ref(i.to) : i.to === undefined ? undefined : i.to + a.ms
+  })
   const nowA = resolveScene(a)
   const items = [
     ...a.items.map((i, n): Item => {
@@ -286,8 +290,8 @@ export function mergeScenes(a: Scene, b: Scene): Scene {
     ...b.items.map((i): Item => ({
       ...i, id: itemIds.get(i.id)!,
       ...(isText(i) && i.speaker && { speaker: itemIds.get(i.speaker)! }),
-      ...(isAsset(i) && i.background && { background: itemIds.get(i.background) }), from: typeof i.from === 'object' ? ref(i.from) : (i.from ?? 0) + a.ms,
-      to: typeof i.to === 'object' ? ref(i.to) : i.to === undefined ? undefined : i.to + a.ms,
+      ...(isAsset(i) && i.background && { background: itemIds.get(i.background) }),
+      ...edges(i), ...('line' in i && i.beforeTrim && { beforeTrim: edges(i.beforeTrim) }),
       ...(isAsset(i) && i.play && { play: [i.play[0] + a.ms, i.play[1] + a.ms] as [number, number] })
     }))
   ]

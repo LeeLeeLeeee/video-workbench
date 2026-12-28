@@ -5,8 +5,8 @@ import { resolveScene } from '../shared/time'
 import { BASE_POSE, withItem } from './model'
 import { express, placeFace, positions } from './portrait'
 
-export function Portrait({ scene, item, asset, ms, change, move }: {
-  scene: Scene; item: AssetItem; asset: Asset; ms: number; change(s: Scene): void; move?: () => void
+export function Portrait({ scene, item, asset, ms, change, move, onNotice }: {
+  scene: Scene; item: AssetItem; asset: Asset; ms: number; change(s: Scene): void; onNotice(message: string): void; move?: () => void
 }) {
   const [requested, setPage] = useState(0)
   const [x, y, w, h] = asset.portrait!.face
@@ -26,7 +26,10 @@ export function Portrait({ scene, item, asset, ms, change, move }: {
     })}</div>
     <div className="poses">{names.slice(page * 8, page * 8 + 8).map(name => {
       const m = asset.motions[name]
-      return <button key={name} className={name === pose ? 'on' : ''} onClick={() => change(express(scene, item, ms, name))}>
+      return <button key={name} className={name === pose ? 'on' : ''} onClick={() => {
+        const next = express(scene, item, ms, name, onNotice)
+        if (next !== scene) change(next)
+      }}>
         <svg viewBox={`${x + (m.hold ?? 0) * m.width} ${y} ${w} ${h}`} preserveAspectRatio="xMidYMid slice">
           <image href={m.src} width={m.width * m.durations.length} height={m.height} /></svg>
         {name === BASE_POSE ? '평온' : name}

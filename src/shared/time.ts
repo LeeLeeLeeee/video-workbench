@@ -53,6 +53,25 @@ export function resolveScene(scene: Scene): ResolvedScene {
   return result
 }
 
+export function originalItem(item: Item): Item {
+  if (!('line' in item) || !item.beforeTrim) return item
+  const { beforeTrim, from, to, ...rest } = item
+  return { ...rest, ...beforeTrim }
+}
+
+// 가린 동안에도 원래 양끝의 마커가 유효해야 한다.
+export function originalTiming(scene: Scene): Scene {
+  return scene.items.some(i => 'beforeTrim' in i) ? { ...scene, items: scene.items.map(originalItem) } : scene
+}
+
+export function drawingStarts(scene: ResolvedScene) {
+  const starts = new Map<string, number>()
+  for (const e of scene.effects) {
+    if (e.effect === '라인 드로잉') starts.set(e.item, Math.min(starts.get(e.item) ?? Infinity, e.at.ms))
+  }
+  return starts
+}
+
 /** 재생 바와 AI 편집에 같은 규칙을 적용한다. 옛 파일에서 이미 씬 밖에 있던 소리는 계속 들린다. */
 export function afterTimingEdit(before: Scene, next: Scene): Scene {
   const fullMs = before.fullMs ?? before.ms
@@ -64,6 +83,18 @@ export function afterTimingEdit(before: Scene, next: Scene): Scene {
     if (!('play' in i) || i.play?.[1] !== fullMs) return i
     return { ...i, play: [i.play[0], next.ms] }
   })
+  // 선을 그리는 효과가 모두 잘리면 완성된 선만 남는다. 원래 양끝은 마커 연결까지 보관한다.
+  if (scene.ms < before.ms || scene.items.some(i => 'beforeTrim' in i)) {
+    const starts = drawingStarts(resolveScene(scene))
+    scene.items = scene.items.map((item): Item => {
+      if (!('line' in item) || (scene.ms >= before.ms && !item.beforeTrim)) return item
+      const start = starts.get(item.id)
+      const original = originalItem(item)
+      if (start === undefined || start < scene.ms) return original
+      const { from, to, ...line } = item
+      return { ...line, from: start, beforeTrim: item.beforeTrim ?? { ...(from !== undefined && { from }), ...(to !== undefined && { to }) } }
+    })
+  }
   if (!next.sounds?.length) return scene
   const old = new Map(resolveScene(before).sounds?.map(s => [s.id, s]))
   const now = resolveScene(next).sounds!

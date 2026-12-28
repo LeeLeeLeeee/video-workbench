@@ -12,15 +12,18 @@ export function movesFor(scene: Scene, item: string) {
 }
 
 // 새 이동은 첫 드래그를 마칠 때만 저장한다.
-export function newMove(scene: Scene, item: AssetItem): Move {
+export function newMove(scene: Scene, item: AssetItem, notice?: (message: string) => void): Move | undefined {
   const shown = resolveScene(scene).items.find(i => i.id === item.id)!
   const from = Math.max(0, shown.from ?? 0)
   const to = Math.min(scene.ms, shown.to ?? scene.ms)
   const start = Math.max(from, item.play?.[0] ?? from)
   const end = Math.min(to, item.play?.[1] ?? to)
-  const [at, until] = end - start >= FRAME ? [start, end] : [from, to]
+  if (end - start < FRAME) {
+    notice?.(`이동할 시간이 ${Math.max(0, end - start)}ms 남았습니다. 씬을 늘리거나 재생 구간을 조정하세요.`)
+    return
+  }
   return { id: nextId(scene.effects.map(e => e.id), 'move'), item: item.id, effect: '이동',
-    at: { ms: at }, ms: Math.max(FRAME, until - at), by: [0, 0] }
+    at: { ms: start }, ms: end - start, by: [0, 0] }
 }
 
 // 겹친 다른 이동과 히트스톱까지 더해, 이 이동이 실제로 끝나는 시각과 그때까지 움직인 거리.
