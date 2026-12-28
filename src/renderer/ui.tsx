@@ -1,9 +1,34 @@
 // 여러 화면이 함께 쓰는 작은 조각.
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import type { Motion } from '../shared/types'
 import type { Listening } from './audio'
 
 export interface MenuItem { label: string; on?: boolean; off?: boolean; act(): void }
-export interface MenuAt { x: number; y: number; items: MenuItem[] }
+interface CutChoice { motion: Motion; selected: number; pick(n: number): void }
+export interface MenuAt { x: number; y: number; items: MenuItem[]; cuts?: CutChoice }
+
+const PAGE = 6
+function StartCuts({ choice, close }: { choice: CutChoice; close(): void }) {
+  const { motion, selected, pick } = choice
+  const [page, setPage] = useState(Math.floor((selected - 1) / PAGE))
+  const count = motion.durations.length
+  const start = page * PAGE
+  const scale = 40 / Math.max(motion.width, motion.height)
+  return <div className={count > PAGE ? 'start-cuts paged' : 'start-cuts'}>
+    시작 컷
+    {count > PAGE && <button aria-label="이전 컷" disabled={!page} onClick={() => setPage(page - 1)}>‹</button>}
+    {motion.durations.slice(start, start + PAGE).map((_, i) => {
+      const n = start + i + 1
+      return <button key={n} aria-label={`${n}컷부터 재생`} aria-pressed={n === selected}
+        className={n === selected ? 'on' : ''} onClick={() => { close(); pick(n) }}>
+        <span style={{ width: motion.width * scale, height: motion.height * scale, backgroundImage: `url("${motion.src}")`,
+          backgroundSize: `${count * 100}% 100%`, backgroundPosition: `${100 * (n - 1) / (count - 1)}% 0` }} />
+        {n}
+      </button>
+    })}
+    {count > PAGE && <button aria-label="다음 컷" disabled={start + PAGE >= count} onClick={() => setPage(page + 1)}>›</button>}
+  </div>
+}
 
 const ROW = 32
 
@@ -13,12 +38,13 @@ export function Menu({ menu, onClose }: { menu: MenuAt; onClose(): void }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [onClose])
-  const left = Math.min(menu.x, 1280 - 180)
-  const top = Math.min(menu.y, 800 - menu.items.length * ROW - 16)
+  const left = Math.min(menu.x, 1280 - (menu.cuts ? 450 : 180))
+  const top = Math.max(4, Math.min(menu.y, 800 - menu.items.length * ROW - 16 - (menu.cuts ? 80 : 0)))
   return <div className="veil" onPointerDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose() }}>
     <div className="menu" role="menu" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
       {menu.items.map((item) => <button key={item.label} role="menuitem" className={item.on ? 'on' : ''} disabled={item.off}
         onClick={() => { onClose(); item.act() }}>{item.label}</button>)}
+      {menu.cuts && <StartCuts key={menu.items.find(i => i.on)?.label} choice={menu.cuts} close={onClose} />}
     </div>
   </div>
 }

@@ -55,12 +55,19 @@ export async function prepareAssets(assets: Assets): Promise<DrawAssets> {
   return { assets, images, cuts, scratch, small: ctx2d() }
 }
 
-export function frameAt(m: Motion, ms: number, span = 0) {
+export function firstCut(m: Motion, cut = 1) {
+  return m.loop && cut <= m.durations.length ? cut : 1
+}
+
+export function frameAt(m: Motion, ms: number, span = 0, startCut?: number) {
   const total = m.durations.reduce((a, b) => a + b, 0)
   if (m.hold !== undefined && span > total) {
     let left = Math.max(0, Math.min(ms, span - 0.001))
     return m.durations.findIndex((d, i) => (left -= d + (i === m.hold ? span - total : 0)) < 0)
   }
+  // 배속과 슬로 모션을 거친 재생 시간에 현재 원본의 앞 컷 길이를 더한다.
+  const first = firstCut(m, startCut)
+  for (let i = 0; i < first - 1; i++) ms += m.durations[i]
   let time = m.loop ? ms % total : Math.min(ms, total - 1)
   return m.durations.findIndex(d => (time -= d) < 0)
 }
@@ -91,6 +98,7 @@ export function pose(scene: Scene, item: AssetItem, ms: number, a: DrawAssets) {
   const idle = item.play && (ms < start || ms >= item.play[1])
   const asset = a.assets[item.asset]
   let span = 0
+  let startCut = idle ? undefined : item.startCut
   let animation = idle ? '기준그림' : item.animation
   let time = idle ? 0 : elapsed(scene, start, ms) * item.speed
   for (const e of effectsFor(scene, item.id)) {
@@ -98,12 +106,13 @@ export function pose(scene: Scene, item: AssetItem, ms: number, a: DrawAssets) {
     const passed = asset?.portrait ? ms - e.at.ms : elapsed(scene, e.at.ms, ms)
     if (passed >= e.ms) continue
     span = asset?.portrait ? e.ms * (e.speed ?? 1) : 0
+    startCut = undefined
     animation = e.animation
     time = passed * (e.speed ?? 1)
   }
   const motion = a.assets[item.asset]?.motions[animation]
   if (!motion) return
-  return { motion, cut: a.cuts.get(motion)![frameAt(motion, time, span)] }
+  return { motion, cut: a.cuts.get(motion)![frameAt(motion, time, span, startCut)] }
 }
 
 // Paints one cut with its foot point at x, y. Dithering, tint and rotation all keep whole pixels.
@@ -676,7 +685,13 @@ export function* checkSceneSteps(source: Source, a: DrawAssets, names?: IssueNam
       const [low] = yield* contrastSteps(scene, i.id, a, [i])
       if (low.box && low.hidden) warn('묻힘', low.ms, [low.box])
     }
-    if ((i.from ?? 0) < scene.ms && 'asset' in i && !a.assets[i.asset]?.motions[i.animation]) warn('없는 에셋', i.from ?? 0, [], [i.id])
+    if (!('asset' in i) || (i.from ?? 0) >= scene.ms) continue
+    const motion = a.assets[i.asset]?.motions[i.animation]
+    if (!motion) warn('없는 에셋', i.from ?? 0, [], [i.id])
+    else if (i.startCut && firstCut(motion, i.startCut) !== i.startCut) {
+      warn('시작 컷', Math.max(i.from ?? 0, i.play?.[0] ?? 0), [], [i.id],
+        [names?.items.get(i.id) ?? i.id, `${i.animation} ${i.startCut}컷을 쓸 수 없어 1컷부터 재생합니다.`])
+    }
   }
   for (const e of scene.effects) {
     const item = scene.items.find(i => i.id === e.item)

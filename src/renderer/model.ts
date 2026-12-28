@@ -158,8 +158,17 @@ export function reorderItem(scene: Scene, id: string, by: 1 | -1): Scene {
 export function setAnimation(scene: Scene, id: string, animation: string): Scene {
   return withItem(scene, id, (item) => {
     if (!isAsset(item)) return item
-    const { play, ...rest } = item
+    if (animation === item.animation) return item
+    const { play, startCut, ...rest } = item
     return animation === BASE_POSE ? { ...rest, animation } : { ...rest, animation, play: play ?? [0, scene.fullMs ?? scene.ms] }
+  })
+}
+
+export function setStartCut(scene: Scene, id: string, cut: number): Scene {
+  return withItem(scene, id, item => {
+    if (!isAsset(item)) return item
+    const { startCut, ...rest } = item
+    return cut === 1 ? rest : { ...rest, startCut: cut }
   })
 }
 

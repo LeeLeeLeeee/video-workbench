@@ -13,7 +13,7 @@ const boundary = z.union([ms, markerRef]).optional()
 const base = { id, from: boundary, to: boundary }
 const item = z.union([
   z.strictObject({
-    ...base, asset: name, animation: name, speed: z.number().positive(),
+    ...base, asset: name, animation: name, speed: z.number().positive(), startCut: z.int().positive().optional(),
     flip: z.boolean(), scale: z.number().positive(), foot: point,
     play: z.tuple([ms, ms]).refine(([a, b]) => a < b).optional(),
     depth: z.number().min(0).max(4).optional(), tile: z.boolean().optional(), background: id.optional()

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChecks, useSoundChecks } from './checks'
-import { contrastAt, guideOffset, prepareAssets, type DrawAssets } from '../core/draw'
+import { contrastAt, firstCut, guideOffset, prepareAssets, type DrawAssets } from '../core/draw'
 import { toScene } from '../core/motion'
 import { mixSound, sceneStart } from '../core/sound'
 import type { AgentTool, Edit, View } from '../preload/api'
@@ -16,7 +16,7 @@ import { splitCaption } from './captionTime'
 import { movesFor, newMove, type Move } from './movement'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
-import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeNotice, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setLength, trimForMerge, withBackground, withItem } from './model'
+import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeNotice, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setStartCut, setLength, trimForMerge, withBackground, withItem } from './model'
 import { BACKGROUND, Sounds } from './Sounds'
 import { LINE_COLOR, Stage, type Tool } from './Stage'
 import { Start } from './Start'
@@ -247,10 +247,27 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     const item = scene.items.find((i) => i.id === selected)
     if (!item || !isAsset(item)) return
     if (kind === '좌우 반전') return change(withItem(scene, selected, (i) => ({ ...i, flip: !item.flip }) as Item))
-    const items = kind === '재생 속도'
-      ? [...new Set([...SPEEDS, item.speed])].sort((a, b) => a - b).map((speed) => ({ label: `${speed}배`, on: item.speed === speed, act: () => change(withItem(scene, selected, (i) => ({ ...i, speed }) as Item)) }))
-      : Object.keys(assets.assets[item.asset]?.motions ?? {}).map((name) => ({ label: name === BASE_POSE ? '서기' : name, on: item.animation === name, act: () => change(setAnimation(scene, selected, name)) }))
-    setMenu({ x, y, items })
+    if (kind === '재생 속도') return setMenu({ x, y, items:
+      [...new Set([...SPEEDS, item.speed])].sort((a, b) => a - b).map((speed) => ({ label: `${speed}배`, on: item.speed === speed, act: () => change(withItem(scene, selected, (i) => ({ ...i, speed }) as Item)) }))
+    })
+    const motions = assets.assets[item.asset]?.motions ?? {}
+    const hasCuts = (name: string) => motions[name]?.loop && motions[name].durations.length > 1
+    const open = (source: Scene, active: string, cut?: number): void => {
+      const motion = motions[active]
+      setMenu({ x, y, items: Object.keys(motions).map(name => ({
+        label: name === BASE_POSE ? '서기' : name, on: active === name, act: () => {
+          if (active === name) return
+          const next = setAnimation(source, selected, name)
+          change(next)
+          if (hasCuts(name)) open(next, name)
+        }
+      })), cuts: hasCuts(active) ? {
+        motion, selected: firstCut(motion, cut), pick: n => {
+          if (n !== (cut ?? 1)) change(setStartCut(source, selected, n))
+        }
+      } : undefined })
+    }
+    open(scene, item.animation, item.startCut)
   }
 
   const add = (prefix: string, make: (id: string) => Scene, id = nextId(itemKeys(scene), prefix)): string => {

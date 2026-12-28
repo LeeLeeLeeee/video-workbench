@@ -22,6 +22,8 @@ export type AssetItem = Base & {
   asset: string
   animation: string
   speed: number
+  // 1-based first cut of the looping motion. Omit for the original order.
+  startCut?: number
   flip: boolean
   scale: number
   foot: Point
@@ -171,7 +173,7 @@ export interface Issue {
   scene: string
   ms: number
   message: string
-  kind: '화면 밖' | '겹침' | '빈 화면' | '없는 에셋' | '시각' | '소리' | '묻힘'
+  kind: '화면 밖' | '겹침' | '빈 화면' | '없는 에셋' | '시작 컷' | '시각' | '소리' | '묻힘'
   items: string[]
   boxes: Box[]
 }

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test, onTestFinished } from 'vitest'
+import { sceneSchema } from '../shared/schema'
 import type { Issue } from '../shared/types'
 import { readJson, saveJson } from './files'
 
@@ -28,6 +29,25 @@ test.each([['톨의-세-갈래-길', '02', '1.85'], ['종이-울리기-전에', 
   const first = await still()
   expect(first.equals(await still())).toBe(true)
 }, 20000)
+
+test('없어진 시작 컷은 재생 구간 처음에 한 번만 알리고 씬은 그대로 둔다', async () => {
+  const cwd = await tempProject()
+  await cp('samples/톨의-세-갈래-길', cwd, { recursive: true })
+  const path = join(cwd, 'scenes/01-walk.json')
+  const { data, hash } = await readJson(path)
+  const scene = sceneSchema.parse(data)
+  const tol = scene.items.find(i => i.id === 'tol')
+  if (!tol || !('asset' in tol)) throw new Error('톨이 없습니다.')
+  tol.startCut = 999
+  await saveJson(path, scene, hash)
+  const result = spawnSync(resolve('node_modules/.bin/electron'), [resolve('out/main/film.js'), 'check'], { cwd, encoding: 'utf8', timeout: 8000 })
+  expect(result.status, result.stderr).toBe(1)
+  const issues: Issue[] = JSON.parse(result.stdout)
+  expect(issues.filter(i => i.kind === '시작 컷')).toMatchObject([
+    { items: ['tol'], ms: 1500, message: expect.stringContaining('1컷부터 재생') }
+  ])
+  expect((await readJson(path)).data).toEqual(scene)
+}, 10000)
 
 test('사라지는 동안에도 원래 묻힌 자막과 딤 뒤에 흐리게 남는 자막만 알린다', async () => {
   const cwd = await tempProject()
