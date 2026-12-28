@@ -246,3 +246,21 @@ test('화자가 끊긴 파일은 어느 대사인지 알리고, AI에는 인물�
   writeFileSync(file, JSON.stringify(scene))
   await expect(loadProject(root)).rejects.toThrow(line.id + ' 대사의 화자를 확인하세요.')
 })
+
+test('AI가 이동을 늦춰도 해당 구간에 정한 방향이 남고 승인 한 번을 되돌릴 수 있다', async () => {
+  const file = join(root, 'scenes/02-paths.json')
+  const scene = JSON.parse(readFileSync(file, 'utf8'))
+  scene.effects.push({ id: 'back', effect: '이동', item: 'knight', at: { ms: 1500 }, ms: 500, by: [-20, 0], reverse: true })
+  writeFileSync(file, JSON.stringify(scene, null, 2) + '\n')
+  const before = files()
+  expect(promptFor(await loadProject(root), 'paths', '02-paths.json', [])).toContain('reverse')
+  fakeAgent(`scene.effects.at(-1).at.ms += 300
+fs.writeFileSync(file, JSON.stringify(scene))
+${DONE}`, 0)
+  const session = await sent()
+  await vi.waitFor(() => expect(session.view().reviews.paths).toBeDefined(), { timeout: 8000 })
+  await session.approve('paths')
+  expect(session.view().scenes[1]!.effects.at(-1)).toMatchObject({ at: { ms: 1800 }, reverse: true })
+  await session.undo()
+  expect(files()).toEqual(before)
+}, 15000)

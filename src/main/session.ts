@@ -520,6 +520,7 @@ export function promptFor(project: Project, sceneId: string, file: string, comme
     }),
     `씬 길이는 씬의 ms만 바꿉니다. 끝을 넘는 항목과 마커, 동작, 이펙트, 소리도 지우거나 줄이지 않습니다.`,
     `코멘트가 말한 것만 바꾸고 나머지 값, 항목 순서, ID는 그대로 둡니다. 동작의 빠르기는 speed만 바꿉니다.`,
+    ...(scene.effects.some(e => e.effect === '이동') ? ['인물이 보는 쪽은 이동의 reverse로 정합니다. 생략하면 앞 방향을 이어받고 처음에는 인물의 flip을 따릅니다. true면 그 이동 시작부터 인물의 flip과 반대, false면 flip과 같은 방향입니다. 전체를 뒤집을 때는 flip만 바꿉니다.'] : []),
     ...(scene.items.some(i => 'speaker' in i) ? ['자막의 speaker는 말한 인물의 항목 ID이고 null은 해설입니다. 인물을 지우면 그 인물을 가리키던 speaker를 null로 바꿉니다. 자막을 더하면 speaker도 적습니다.'] : []),
     ...(markers ? [`이 씬의 마커: ${markers}. at이나 until에 marker가 있으면 그 마커에, after가 있으면 그 히트스톱이나 슬로 모션의 끝에 연결된 시각입니다.`,
       `「타격을 늦게」처럼 마커가 가리키는 순간을 옮기라는 말이면 markers에서 그 마커의 ms만 바꿉니다. 연결된 이펙트와 소리는 저절로 따라오니 따로 고치지 않습니다.`] : []),

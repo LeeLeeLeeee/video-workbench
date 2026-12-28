@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flipAt } from '../core/motion'
 import type { MenuAt } from './ui'
 import type { Asset, AssetItem, Assets, Scene, TextItem } from '../shared/types'
 import { resolveScene } from '../shared/time'
@@ -42,13 +43,14 @@ export function Portrait({ scene, item, asset, ms, change, move, onNotice }: {
   </section>
 }
 
-export function Speaker({ scene, line, characters, assets, menu, change }: {
-  scene: Scene; line: TextItem; characters: AssetItem[]; assets: Assets; menu(value: MenuAt): void; change(next: Scene): void
+export function Speaker({ scene, ms, line, characters, assets, menu, change }: {
+  scene: Scene; ms: number; line: TextItem; characters: AssetItem[]; assets: Assets; menu(value: MenuAt): void; change(next: Scene): void
 }) {
   if (!characters.length) return null
   const current = characters.find(i => i.id === line.speaker)
   const asset = current && assets[current.asset]
   const image = asset?.motions[BASE_POSE]
+  const flip = current && flipAt(scene, current, ms)
   const name = (i: AssetItem) => i.asset === '해설' || characters.some(j => j.id !== i.id && j.asset === i.asset)
     ? i.asset + ' · ' + i.id : i.asset
   const title = current ? '화자 · ' + name(current) : line.speaker === null ? '해설' : '화자 미지정'
@@ -62,7 +64,7 @@ export function Speaker({ scene, line, characters, assets, menu, change }: {
       const { left, bottom } = e.currentTarget.getBoundingClientRect()
       menu({ x: left, y: bottom + 4, items: [...characters.map(i => option(name(i), i.id)), option('해설', null)] })
     }}>
-    {image ? <svg viewBox={(asset.portrait?.face ?? [0, 0, image.width, image.height]).join(' ')}>
+    {image ? <svg style={flip ? { transform: 'scaleX(-1)' } : undefined} viewBox={(asset.portrait?.face ?? [0, 0, image.width, image.height]).join(' ')}>
       <image href={image.src} width={image.width * image.durations.length} height={image.height} /></svg>
       : line.speaker === null ? '해설' : '?'}
   </button>

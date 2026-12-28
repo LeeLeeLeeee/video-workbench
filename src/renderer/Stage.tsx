@@ -159,7 +159,7 @@ export function Stage({ characters, path, cursor, pickPath, onNotice, menu, scen
       <div className="chips" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
         style={{ left: Math.max(220, Math.min(740, item.center[0] * SCALE)), top: box.y * SCALE < 42 || (colors && box.y + box.h / 2 >= 90 && (box.y + box.h) * SCALE <= 500)
           ? (box.y + box.h) * SCALE + 6 : box.y * SCALE - 42 }}>
-        <Speaker scene={scene} line={item} characters={characters} assets={assets.assets} menu={menu} change={onMove} />
+        <Speaker scene={scene} ms={Math.min(ms, scene.ms - 1)} line={item} characters={characters} assets={assets.assets} menu={menu} change={onMove} />
         <button onClick={() => onEditing(item.id)}>글 고치기</button>
         <button className={low ? 'low' : ''} aria-expanded={colors} onClick={() => setColors(!colors)}>
           <i style={{ background: item.color ?? INK }} />글자색{low && ' · 묻힘'}</button>

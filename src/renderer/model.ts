@@ -374,6 +374,10 @@ function fieldChange(a: Effect, b: Effect): string {
   const [was, now] = [a, b].map((e) => new Map<string, unknown>(Object.entries(e)))
   const keys = [...new Set([...was!.keys(), ...now!.keys()])].filter((key) => !same(was!.get(key), now!.get(key)))
   const [key] = keys
+  if (keys.length === 1 && key === 'reverse' && a.effect === '이동' && b.effect === '이동') {
+    const direction = (reverse?: boolean) => reverse === undefined ? '이어받기' : reverse ? '기본과 반대' : '기본과 같게'
+    return `보는 쪽  ${direction(a.reverse)} → ${direction(b.reverse)}`
+  }
   if (keys.length !== 1 || !key || !FIELDS[key]) return '값 바뀜'
   return `${FIELDS[key]}  ${String(was!.get(key) ?? '없음')} → ${String(now!.get(key) ?? '없음')}`
 }

@@ -46,7 +46,7 @@ type EffectBase = { id: string; at: At } & ({ ms: number; until?: never } | { un
 // Runs on one item. Slowed by 히트스톱 and 슬로 모션.
 export type ItemEffect = EffectBase & { item: string } & (
   | { effect: '리빌' | '디더 디졸브' | '라인 드로잉' }
-  | { effect: '이동'; by: Point; ease?: Ease }
+  | { effect: '이동'; by: Point; ease?: Ease; reverse?: boolean }
   | { effect: '딤'; amount: number }
   // Degrees, clockwise around the foot point. swing sways that many times and settles.
   | { effect: '회전'; turn: number; ease?: Ease; swing?: number }

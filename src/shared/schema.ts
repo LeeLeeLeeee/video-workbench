@@ -35,7 +35,7 @@ const level = { amount: z.number().nonnegative(), fade: z.tuple([ms, ms]).option
 const shareLevel = { ...level, amount: share }
 const effect = z.discriminatedUnion('effect', [
   z.strictObject({ ...effectBase, effect: z.enum(['리빌', '디더 디졸브', '라인 드로잉']) }),
-  z.strictObject({ ...effectBase, effect: z.literal('이동'), by: point, ease }),
+  z.strictObject({ ...effectBase, effect: z.literal('이동'), by: point, ease, reverse: z.boolean().optional() }),
   z.strictObject({ ...effectBase, effect: z.literal('딤'), amount: share }),
   z.strictObject({ ...effectBase, effect: z.literal('회전'), turn: angle, ease, swing: size.optional() }),
   z.strictObject({ ...effectBase, effect: z.literal('동작'), animation: name, speed: size.optional() }),

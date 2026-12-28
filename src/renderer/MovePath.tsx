@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { pose, type DrawAssets } from '../core/draw'
-import { corner, moveTiming, shift, viewAt } from '../core/motion'
+import { corner, flipAt, moveTiming, shift, viewAt } from '../core/motion'
 import { playbackScene } from '../shared/time'
 import type { AssetItem, Ease, Scene } from '../shared/types'
 import { seconds } from './model'
-import { arrival, chainMove, movesFor, setPath, strideDistance, toggleFollow, type Move } from './movement'
+import { arrival, chainMove, movesFor, setFacing, setPath, strideDistance, toggleFollow, type Move } from './movement'
 import { keepEnds } from './timing'
 import type { MenuAt } from './ui'
 
@@ -39,6 +39,7 @@ export function MovePath({ scene, item, move, cursor, assets, save, pick, menu }
   })
   const actor = now.items.find(i => i.id === item.id)
   const last = actor && 'asset' in actor && (joining || move.by[0] || move.by[1]) ? pose(now, actor, poseMs, assets) : undefined
+  const flip = flipAt(now, item, poseMs)
   const ghost = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const ctx = ghost.current!.getContext('2d')!
@@ -47,13 +48,14 @@ export function MovePath({ scene, item, move, cursor, assets, save, pick, menu }
     ctx.save()
     ctx.imageSmoothingEnabled = false
     ctx.translate(gx * view.k, gy * view.k)
-    ctx.scale((item.flip ? -1 : 1) * item.scale * view.k, item.scale * view.k)
+    ctx.scale((flip ? -1 : 1) * item.scale * view.k, item.scale * view.k)
     ctx.drawImage(last.cut.image, -last.motion.foot[0], -last.motion.foot[1])
     ctx.restore()
-  }, [item, last, gx, gy, view.k])
+  }, [item, flip, last, gx, gy, view.k])
   const distance = strideDistance(scene, item, move, assets.assets)
-  const previous = index > 0 && moves.slice(0, index).findLast(m => m.by[0] !== 0)
-  const turn = previous && previous.by[0] * move.by[0] < 0 && assets.assets[item.asset]?.kind === 'character'
+  const canFace = index >= 0 && assets.assets[item.asset]?.kind === 'character'
+  const flipped = flipAt(now, item, start)
+  const left = flipped !== (assets.assets[item.asset]?.portrait?.facing === 'left')
   const options: (Ease | undefined)[] = [undefined, '가속', '감속', '부드럽게']
   const labels = (e: { currentTarget: HTMLElement }) => {
     const { left, bottom } = e.currentTarget.getBoundingClientRect()
@@ -67,7 +69,7 @@ export function MovePath({ scene, item, move, cursor, assets, save, pick, menu }
       <line x1={x * view.k} y1={y * view.k} x2={tx * view.k} y2={ty * view.k} />
       <circle cx={x * view.k} cy={y * view.k} r="9" />
       {joining && last && <rect data-move={move.id} pointerEvents="all" cursor="grab" fill="transparent" stroke="none"
-        x={(x - (item.flip ? last.motion.width - last.motion.foot[0] : last.motion.foot[0]) * item.scale) * view.k}
+        x={(x - (flip ? last.motion.width - last.motion.foot[0] : last.motion.foot[0]) * item.scale) * view.k}
         y={(y - last.motion.foot[1] * item.scale) * view.k}
         width={last.motion.width * item.scale * view.k} height={last.motion.height * item.scale * view.k} />}
       {segments.map(({ id, x2, y2 }) =>
@@ -75,8 +77,12 @@ export function MovePath({ scene, item, move, cursor, assets, save, pick, menu }
       <circle className="destination" data-move={move.id} cx={tx * view.k} cy={ty * view.k} r="13" />
     </svg>
     <div className="chips path" style={{ [y * view.k > 540 ? 'top' : 'bottom']: 12 }} onPointerDown={e => e.stopPropagation()}>
-      {(reason || turn) && <small role="status" style={{ [y * view.k > 540 ? 'top' : 'bottom']: 38 }}>
-        {reason || `${move.by[0] < 0 ? '왼쪽' : '오른쪽'}으로 돌아갑니다. 보는 쪽을 확인하세요. 좌우 반전은 모든 구간에 적용됩니다.`}
+      {(reason || canFace) && <small role="status" style={{ [y * view.k > 540 ? 'top' : 'bottom']: 38 }}>
+        {reason}
+        {canFace && <>
+          <button onClick={() => save(setFacing(scene, move.id, flipped === item.flip))}>{left ? '오른쪽 보기' : '왼쪽 보기'}</button>
+          {move.reverse !== undefined && <button onClick={() => save(setFacing(scene, move.id))}>{index ? '앞 방향 따르기' : '기본 방향'}</button>}
+        </>}
       </small>}
       {index >= 0 && moves.length > 1 && <button onClick={e => {
         const { left, bottom } = e.currentTarget.getBoundingClientRect()

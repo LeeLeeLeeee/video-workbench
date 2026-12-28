@@ -1,11 +1,13 @@
 import { expect, test } from 'vitest'
 import { pose, type DrawAssets } from '../core/draw'
-import { checkTiming, corner, elapsed, shift, viewAt } from '../core/motion'
+import { checkTiming, corner, elapsed, flipAt, shift, viewAt } from '../core/motion'
 import { sceneSchema } from '../shared/schema'
 import { playbackScene } from '../shared/time'
 import type { AssetItem, Assets, Scene } from '../shared/types'
-import { moveItem } from './model'
-import { arrival, cameraGapSteps, chainMove, dragEnd, movesFor, newMove, retimeMove, setPath, strideDistance, toggleFollow } from './movement'
+import { splitCaption } from './captionTime'
+import { changes, mergeScenes, moveItem, setLength } from './model'
+import { splitFace } from './portrait'
+import { arrival, cameraGapSteps, chainMove, dragEnd, movesFor, newMove, retimeMove, setFacing, setPath, strideDistance, toggleFollow } from './movement'
 
 const actor: AssetItem = { id: 'tol', asset: '톨', animation: '걷기', foot: [60, 150], scale: 1, speed: 1, flip: false }
 const scene: Scene = { id: 's', title: '이동', ms: 2000, items: [actor], effects: [] }
@@ -258,4 +260,47 @@ test('걷기 컷과 보폭이 이어지고 카메라만 되짚은 길을 따라�
   expect(movesFor(joined, item.id).map(m => strideDistance(joined, item, m, assets))).toEqual([20, 60])
   expect([0, 500, 1000, 2000].map(t => corner(viewAt(joined, t))[0])).toEqual([0, 20, 0, -40])
   expect(joined.items).toEqual([{ ...actor, from: 0, to: scene.ms, startCut: 2 }])
+})
+
+test('마커에 연결된 이동부터 돌아서고, 쉬는 동안과 방향이 없는 이동에서도 그쪽을 본다', () => {
+  const move = { ...newMove(scene, actor)!, by: [40, 0] as [number, number], ms: 300 }
+  const trip: Scene = { ...scene, markers: [{ id: 'turn', name: '돌기', ms: 600 }], effects: [
+    { ...move, id: 'again', at: { ms: 1600 } },
+    { ...move, id: 'back', at: { marker: 'turn' }, by: [-40, 0] },
+    { ...move, id: 'up', at: { ms: 1100 }, by: [0, -30] }, move
+  ] }
+  const left = setFacing(trip, 'back', true)
+  const times = [0, 599, 600, 1000, 1100, 1599, 1600, 1999]
+  const directions = (s: Scene, item = actor) => times.map(t => flipAt(s, item, t))
+  expect(directions(trip)).toEqual(times.map(() => false))
+  expect(directions(left)).toEqual([false, false, true, true, true, true, true, true])
+  const right = setFacing(left, 'again', false)
+  expect(directions(right)).toEqual([false, false, true, true, true, true, false, false])
+  expect(directions(right, { ...actor, flip: true })).toEqual(directions(right).map(f => !f))
+  expect(setFacing(left, 'back')).toStrictEqual(trip)
+  expect(directions({ ...left, effects: left.effects.filter(e => e.id !== 'back') })).toEqual(directions(trip))
+  expect(changes(trip, left, () => 0)[0].text).toContain('보는 쪽')
+  expect(shift(left, actor.id, 1500)).toEqual(shift(trip, actor.id, 1500))
+  const edited = setPath(left, { ...movesFor(left, actor.id)[1], ease: '가속' })
+  expect(edited.effects[1]).toMatchObject({ at: { marker: 'turn' }, reverse: true })
+  expect(flipAt(retimeMove(edited, movesFor(edited, actor.id)[1], 'from', 700), actor, 650)).toBe(false)
+})
+
+test('이동 방향은 줄인 씬을 다시 늘리거나 대사를 나눠 인물을 옮기고 씬을 복사해 합쳐도 남는다', () => {
+  const line = { id: 'say', text: '여기', speaker: actor.id, size: 10, center: [160, 28] as [number, number] }
+  const turn = { ...newMove(scene, actor)!, at: { ms: 1000 }, ms: 500, reverse: true }
+  const s = { ...scene, items: [actor, line], effects: [turn] }
+  const short = sceneSchema.parse(JSON.parse(JSON.stringify(setLength(s, 1000))))
+  expect(playbackScene(short).effects).toEqual([])
+  const restored = setLength(short, 2000)
+  expect(restored.effects).toEqual(s.effects)
+  const { next, rest } = splitFace(splitCaption(restored, line, 900)!.scene, actor, 'new')
+  expect(rest.effects).toEqual([])
+  expect(next.items).toHaveLength(3)
+  const merged = sceneSchema.parse(mergeScenes(next, structuredClone(next)))
+  const second = { ...actor, id: merged.items[3].id }
+  expect(second.id).not.toBe(actor.id)
+  expect(merged.items[4]).toMatchObject({ speaker: second.id })
+  expect([999, 1000].map(t => flipAt(merged, actor, t))).toEqual([false, true])
+  expect([2999, 3000].map(t => flipAt(merged, second, t))).toEqual([false, true])
 })

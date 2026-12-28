@@ -1,6 +1,17 @@
 import { appearanceStarts, playbackScene, resolveScene } from '../shared/time'
 // Where things are at a given time. Pure numbers, no canvas. The same scene and time always give the same answer.
-import type { Ease, Issue, ResolvedEffect as Effect, Item, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect } from '../shared/types'
+import type { AssetItem, Ease, Issue, ResolvedEffect as Effect, Item, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect } from '../shared/types'
+
+// 방향은 이동 시작에 바뀌고 다음 지정까지 이어진다. 전체 반전을 바꿔도 구간 사이의 관계는 같다.
+export function flipAt(source: Source, item: Pick<AssetItem, 'id' | 'flip'>, ms: number) {
+  let at = -Infinity, reverse = false
+  for (const e of effectsFor(resolveScene(source), item.id)) {
+    if (e.effect !== '이동' || e.reverse === undefined || e.at.ms > ms || e.at.ms < at) continue
+    at = e.at.ms
+    reverse = e.reverse
+  }
+  return item.flip !== reverse
+}
 
 export const clamp = (v: number) => Math.max(0, Math.min(1, v))
 export const smooth = (v: number) => v * v * (3 - 2 * v)

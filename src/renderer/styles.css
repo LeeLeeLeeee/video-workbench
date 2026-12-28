@@ -262,6 +262,7 @@ textarea.typing { font-family: inherit; border: none; resize: none; user-select:
 .route .waypoint:hover { fill: var(--act); opacity: 1; }
 .chips.path { left: 50%; white-space: nowrap; }
 .chips.path small { position: absolute; left: 50%; transform: translateX(-50%); background: var(--panel); color: var(--fg); border-radius: 6px; padding: 6px 10px; }
+.chips.path small:has(button) { padding: 0 4px; }
 .chips.path button { padding: 0 10px; }
 .path .chain { color: var(--green); }
 .path span { padding: 0 14px; line-height: 30px; white-space: nowrap; color: var(--blue); border-right: 1px solid var(--edge); }

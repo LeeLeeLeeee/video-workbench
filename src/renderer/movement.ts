@@ -80,6 +80,14 @@ export function setPath(scene: Scene, move: Move): Scene {
   return { ...scene, effects: scene.effects.map(e => e.id === id && e.effect === '이동' ? { ...e, by, ease } : e) }
 }
 
+export function setFacing(scene: Scene, id: string, reverse?: boolean): Scene {
+  return { ...scene, effects: scene.effects.map(e => {
+    if (e.id !== id || e.effect !== '이동') return e
+    const { reverse: _old, ...move } = e
+    return reverse === undefined ? move : { ...move, reverse }
+  }) }
+}
+
 export function retimeMove(scene: Scene, move: Move, side: 'from' | 'to', time: number): Scene {
   const start = move.at.ms, end = start + move.ms
   const t = Math.max(0, Math.min(scene.ms, Math.round(time / 10) * 10))

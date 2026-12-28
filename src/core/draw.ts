@@ -1,7 +1,7 @@
 import { drawOrder } from '../shared/background'
 import { playbackScene, transitionMs } from '../shared/time'
 import type { ResolvedItem, Assets, Box, Issue, LineItem, Motion, Particles, Point, ResolvedScene as Scene, Scene as Source, ResolvedScreenEffect as ScreenEffect, Transition } from '../shared/types'
-import { checkTiming, clamp, corner, curve, effectsFor, elapsed, noise, progress, rad, screen, shift, smooth as ease, viewAt, type IssueNames, type View } from './motion'
+import { checkTiming, clamp, corner, curve, effectsFor, elapsed, flipAt, noise, progress, rad, screen, shift, smooth as ease, viewAt, type IssueNames, type View } from './motion'
 import { INK as ink, hiddenPair, lowContrast, PAD_ALPHA } from './contrast'
 import { shade } from './shader'
 type AssetItem = Extract<ResolvedItem, { asset: string }>
@@ -431,12 +431,13 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       // 선택 테두리에는 그림 전체, 검수에는 표정에 필요한 부분만 쓴다.
       const face = !paint && a.assets[item.asset]?.portrait?.face
       const [l, t, r, b] = face ? [face[0], face[1], face[0] + face[2], face[1] + face[3]] : [cut.left, cut.top, cut.right, cut.bottom]
-      const xs = item.flip ? [foot[0] - r, foot[0] - l] : [l - foot[0], r - foot[0]]
+      const flip = flipAt(scene, item, ms)
+      const xs = flip ? [foot[0] - r, foot[0] - l] : [l - foot[0], r - foot[0]]
       const ys = [t - foot[1], b - foot[1]]
       if (part && (y >= v.h || y + cut.bottom <= 0 || !item.tile && (x >= v.w || x + width <= 0))) continue
       if (!part && item.tile) push(id, 0, y + ys[0] * k, v.w, (ys[1] - ys[0]) * k)
       else if (!part && s.turn) {
-        const cos = Math.cos(rad(s.turn)) * k, sin = Math.sin(rad(s.turn)) * k * (item.flip ? -1 : 1)
+        const cos = Math.cos(rad(s.turn)) * k, sin = Math.sin(rad(s.turn)) * k * (flip ? -1 : 1)
         const cx = xs.flatMap(u => ys.map(w => u * cos - w * sin)), cy = xs.flatMap(u => ys.map(w => u * sin + w * cos))
         const left = Math.floor(Math.min(...cx)), top = Math.floor(Math.min(...cy))
         push(id, x + left, y + top, Math.ceil(Math.max(...cx)) - left, Math.ceil(Math.max(...cy)) - top)
@@ -445,7 +446,7 @@ function layout(scene: Scene, ms: number, a: DrawAssets, v: View, measureText: C
       const step = Math.max(1, Math.round(width * k))
       const first = item.tile ? x - Math.ceil((x + step) / step) * step : x
       for (let at = first; at === first || (item.tile && at < v.w + step); at += step) {
-        sprite(small, a.scratch, cut, foot, at, y, item.flip, k, s)
+        sprite(small, a.scratch, cut, foot, at, y, flip, k, s)
       }
       continue
     }
@@ -526,7 +527,7 @@ function drawGhosts(ctx: CanvasRenderingContext2D, scene: Scene, item: AssetItem
       const past = pose(scene, item, then, a)
       if (!past) continue
       const s = styleAt(scene, item.id, then)
-      sprite(ctx, a.scratch, past.cut, past.motion.foot, item.foot[0] + s.dx - ox, item.foot[1] + s.dy - oy, item.flip, item.scale,
+      sprite(ctx, a.scratch, past.cut, past.motion.foot, item.foot[0] + s.dx - ox, item.foot[1] + s.dy - oy, flipAt(scene, item, then), item.scale,
         { show: 1 - i / (e.count + 1), reveal: 1, dim: 0, turn: s.turn, tint: e.color })
     }
   }
