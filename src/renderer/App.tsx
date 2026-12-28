@@ -16,7 +16,7 @@ import { canSplitCaption, splitCaption } from './captionTime'
 import { movesFor, newMove, type Move } from './movement'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
-import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, hiddenWork, mergeNotice, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setStartCut, setLength, trimForMerge, withBackground, withItem } from './model'
+import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, lineTiming, hiddenWork, mergeNotice, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setStartCut, setLength, trimForMerge, withBackground, withItem } from './model'
 import { BACKGROUND, Sounds } from './Sounds'
 import { INK } from '../core/contrast'
 import { Stage, type Tool } from './Stage'
@@ -341,9 +341,15 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
       .then(ok => { if (ok) { setSceneId(id); setSelected(face.id); seek(0) } })
   }
   const addLine = (line: Point[], color: string): void => {
-    const length = Math.min(350, scene.ms)
-    add('line', (id) => ({ ...scene, items: [...scene.items, { id, line, color }],
-      effects: [...scene.effects, { id: nextId(scene.effects.map((e) => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: Math.round(Math.min(ms, scene.ms - length)) }, ms: length }] }))
+    const { start, duration, notice } = lineTiming(scene, ms)
+    add('line', id => {
+      const item = { id, line, color }
+      if (!duration) return { ...scene, items: [...scene.items, { ...item, from: start }] }
+      return { ...scene, items: [...scene.items, item], effects: [...scene.effects, {
+        id: nextId(scene.effects.map(e => e.id), 'e'), effect: '라인 드로잉', item: id, at: { ms: start }, ms: duration
+      }] }
+    })
+    if (notice) setNotice(notice)
   }
   const timedItems = useMemo(() => resolveScene(scene).items, [scene])
   const activeRoom = timedItems.find(i => 'asset' in i && i.background && assets.assets[i.asset]?.room

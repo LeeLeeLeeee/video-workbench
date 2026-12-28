@@ -1,7 +1,7 @@
 // 씬 값을 계산하는 함수. 화면과 파일을 모른다.
 import { drawOrder, isLayer, layersOf } from '../shared/background'
 import { afterTimingEdit, resolveScene, transitionMs } from '../shared/time'
-import { corner, shift as offsetAt, viewAt } from '../core/motion'
+import { corner, elapsed, shift as offsetAt, viewAt } from '../core/motion'
 import type { Asset, Assets, AssetItem, At, Effect, Item, LineItem, Marker, MarkerRef, Motion, Point, ResolvedEffect, Scene, ScreenEffect, SoundClip, TextItem, Transition, Video } from '../shared/types'
 import { detach, FRAME, keepEnds, linkedTo } from './timing'
 
@@ -19,6 +19,18 @@ export function nextId(used: Iterable<string>, prefix: string): string {
   let n = 1
   while (ids.has(`${prefix}-${n}`)) n++
   return `${prefix}-${n}`
+}
+
+export function lineTiming(scene: Scene, ms: number) {
+  const start = Math.round(ms)
+  // 내보내는 마지막 프레임은 씬 끝보다 이르다. 효과 길이는 정수 ms로 저장한다.
+  const last = (Math.round(scene.ms * 60 / 1000) - 1) * 1000 / 60
+  const duration = Math.floor(elapsed(scene, start, last))
+  if (duration >= FRAME) return { start, duration: Math.min(350, duration), notice: '' }
+  const notice = start > last
+    ? '마지막 프레임 뒤에 완성된 선을 놓았습니다. 씬을 늘리면 보입니다.'
+    : '그릴 시간이 한 프레임보다 짧아 완성된 선을 놓았습니다.'
+  return { start, duration: 0, notice }
 }
 
 export function itemName(scene: Scene, id: string): string {

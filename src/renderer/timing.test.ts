@@ -3,7 +3,7 @@ import { viewAt } from '../core/motion'
 import { sceneSchema } from '../shared/schema'
 import { playbackScene, resolveScene } from '../shared/time'
 import type { Effect, Scene } from '../shared/types'
-import { changedRange, changes, hiddenCount, mergeNotice, mergeScenes, setAnimation, setLength, trimForMerge } from './model'
+import { changedRange, changes, hiddenCount, lineTiming, mergeNotice, mergeScenes, setAnimation, setLength, trimForMerge } from './model'
 import { detach, linkedTo, moveMarker, moveStarts, removeMarker, unlink } from './timing'
 
 /** 타격 하나에 돌진의 끝, 히트스톱, 그 뒤의 파동, 소리가 묶인 씬. */
@@ -193,4 +193,32 @@ test('소리 방향은 마커 이동, 씬 복사와 합치기 뒤에도 남고 �
   const copy = moveMarker(structuredClone(next), 'hit', 410)
   const merged = playbackScene(mergeScenes(next, copy))
   expect(merged.sounds?.map(s => s.pan)).toEqual(['left', undefined, 'left', undefined])
+})
+
+describe('새 라인 드로잉', () => {
+  const scene: Scene = { id: 's', title: '통전', ms: 4000, items: [], effects: [] }
+
+  test('350ms가 들어가면 그대로, 늦으면 마지막 출력 프레임에서 끝낸다', () => {
+    expect(lineTiming(scene, 3600)).toMatchObject({ start: 3600, duration: 350 })
+    expect(lineTiming(scene, 3800)).toMatchObject({ start: 3800, duration: 183 })
+    expect(lineTiming({ ...scene, ms: 4009 }, 3800)).toMatchObject({ start: 3800, duration: 200 })
+  })
+
+  test('마커 뒤에 겹치는 감속과 멈춤은 재생 시간만 센다', () => {
+    const slow: Scene = { ...scene, markers: [{ id: 'on', name: '통전', ms: 3800 }], effects: [
+      { id: 'slow', item: '', effect: '슬로 모션', at: { ms: 3700 }, ms: 200, rate: 0.5 },
+      { id: 'stop', item: '', effect: '히트스톱', at: { marker: 'on', plus: 40 }, ms: 80 }
+    ] }
+    expect(lineTiming(slow, 3800)).toMatchObject({ start: 3800, duration: 83 })
+  })
+
+  test('한 프레임이 안 되거나 시간이 멈추면 고른 시각에 완성된 선을 놓는다', () => {
+    expect(lineTiming(scene, 3966).duration).toBe(17)
+    for (const start of [3967, 3983, 3990, 4000]) {
+      expect(lineTiming(scene, start)).toMatchObject({ start, duration: 0, notice: expect.stringContaining('완성') })
+    }
+    expect(lineTiming({ ...scene, effects: [
+      { id: 'stop', item: '', effect: '히트스톱', at: { ms: 3500 }, ms: 500 }
+    ] }, 3600)).toMatchObject({ start: 3600, duration: 0 })
+  })
 })
