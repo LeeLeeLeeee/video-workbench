@@ -1,4 +1,4 @@
-import { corner, moveTiming, shift, viewAt } from '../core/motion'
+import { corner, elapsed, moveTiming, shift, viewAt } from '../core/motion'
 import { playbackScene, resolveScene } from '../shared/time'
 import type { Assets, AssetItem, Effect, Point, ResolvedEffect, Scene } from '../shared/types'
 import { nextId } from './model'
@@ -24,6 +24,39 @@ export function newMove(scene: Scene, item: AssetItem, notice?: (message: string
   }
   return { id: nextId(scene.effects.map(e => e.id), 'move'), item: item.id, effect: '이동',
     at: { ms: start }, ms: end - start, by: [0, 0] }
+}
+
+// 다음 이동이나 표시·재생 구간을 넘지 않도록 실제로 흐르는 시간만 쓴다.
+export function chainMove(scene: Scene, item: AssetItem, move: Move, cursor: number, notice: (message: string) => void): Move | undefined {
+  const draft = newMove(scene, item, notice)
+  if (!draft) return
+  const moves = movesFor(scene, item.id)
+  const index = moves.findIndex(m => m.id === move.id)
+  const next = moves[index + 1]
+  const now = playbackScene(scene)
+  const start = Math.max(draft.at.ms, moveTiming(now, move).ms, Math.round(cursor))
+  if (moves.slice(0, index).some(m => moveTiming(now, m).ms > start)) {
+    notice('앞 이동이 아직 끝나지 않았습니다. 이동이 모두 끝난 시각에서 이으세요.')
+    return
+  }
+  const end = Math.min(draft.at.ms + draft.ms, next?.at.ms ?? scene.ms)
+  const ms = Math.max(0, Math.floor(elapsed(now, start, end)))
+  if (ms < FRAME) {
+    const how = end === next?.at.ms ? '다음 이동의 시작을 늦추세요.' : '앞 이동을 줄이거나 씬과 재생 구간을 늘리세요.'
+    notice(`이을 시간이 ${ms}ms 남았습니다. ${how}`)
+    return
+  }
+  return { ...draft, at: { ms: start }, ms }
+}
+
+// 이동은 상대 거리다. 모서리만 옮길 때는 다음 구간에서 같은 거리를 빼 목적지를 고정한다.
+export function dragEnd(scene: Scene, move: Move, by: Point): Scene {
+  const edited = setPath(scene, { ...move, by })
+  const moves = movesFor(scene, move.item)
+  const index = moves.findIndex(m => m.id === move.id)
+  const next = moves[index + 1]
+  if (index < 0 || !next || moveTiming(playbackScene(scene), move).ms > next.at.ms) return edited
+  return setPath(edited, { ...next, by: [next.by[0] + move.by[0] - by[0], next.by[1] + move.by[1] - by[1]] })
 }
 
 // 겹친 다른 이동과 히트스톱까지 더해, 이 이동이 실제로 끝나는 시각과 그때까지 움직인 거리.

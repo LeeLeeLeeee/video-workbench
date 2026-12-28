@@ -4,7 +4,7 @@ import { drawFrame, hitItem, inside, lineHandles, type DrawAssets } from '../cor
 import { viewAt } from '../core/motion'
 import type { AssetItem, Box, Issue, Point, Scene, Transition } from '../shared/types'
 import { Follow, MovePath } from './MovePath'
-import { arrival, cameraGapSteps, movesFor, newMove, setPath, type Move } from './movement'
+import { arrival, cameraGapSteps, dragEnd, movesFor, newMove, type Move } from './movement'
 import { schedule } from './checks'
 import type { MenuAt } from './ui'
 import { Speaker } from './PortraitPanel'
@@ -19,8 +19,8 @@ export type Tool = '선택' | '에셋 추가' | '텍스트' | '라인 드로잉'
 /** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
 const straight = ([ax, ay]: Point, [bx, by]: Point): Point => [Math.abs(bx - ax) < 4 ? ax : bx, Math.abs(by - ay) < 4 ? ay : by]
 
-export function Stage({ characters, path, pickPath, onNotice, menu, scene, ms, transition, assets, tool, selected, editing, splitting, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
-  characters: AssetItem[]; path?: Move; pickPath(move?: Move): void; onNotice(message: string): void; menu(value: MenuAt): void
+export function Stage({ characters, path, cursor, pickPath, onNotice, menu, scene, ms, transition, assets, tool, selected, editing, splitting, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
+  characters: AssetItem[]; path?: Move; cursor: number; pickPath(move?: Move, cursor?: number): void; onNotice(message: string): void; menu(value: MenuAt): void
   scene: Scene; ms: number; transition: Transition; assets: DrawAssets; tool: Tool; selected: string; editing: string; splitting: boolean; locked: boolean
   issue?: Issue; badge?: string
   low: boolean; paletteScene?: Scene
@@ -36,7 +36,13 @@ export function Stage({ characters, path, pickPath, onNotice, menu, scene, ms, t
   const [colors, setColors] = useState(false)
   useEffect(() => setColors(false), [selected, tool, editing, locked, scene.id])
   const [boxes, setBoxes] = useState<Box[]>([])
-  useEffect(() => { if (canvas.current) setBoxes(drawFrame(canvas.current, scene, Math.min(ms, scene.ms - 1), assets, transition)) }, [scene, ms, assets, transition])
+  const joining = path && !scene.effects.some(e => e.id === path.id) && scene.effects.some(e => e.item === selected && e.effect === '이동')
+  useEffect(() => {
+    if (!canvas.current) return
+    // 잇기 전에는 도착점의 옅은 모습만 남긴다. 카메라가 따라가는 대상은 지우지 않는다.
+    const frame = joining ? withItem(scene, selected, i => ({ ...i, from: undefined, to: 0 })) : scene
+    setBoxes(drawFrame(canvas.current, frame, Math.min(ms, scene.ms - 1), assets, transition))
+  }, [scene, ms, assets, transition, joining, selected])
 
   const [gap, setGap] = useState('')
   useEffect(() => setGap(''), [scene.id])
@@ -68,19 +74,25 @@ export function Stage({ characters, path, pickPath, onNotice, menu, scene, ms, t
     const knot = e.target instanceof SVGCircleElement ? e.target.dataset.knot : undefined
     const start = point(e, knot === undefined)
     if (path) {
-      const end = arrival(scene, path)
+      const id = e.target instanceof SVGElement && e.target.dataset.move
+      const target = id && id !== path.id ? movesFor(scene, selected).find(m => m.id === id)! : path
+      const end = arrival(scene, target)
       const atStart = box && inside(box, start)
-      const ghost = e.target instanceof SVGCircleElement || box && !(end.message && atStart) &&
+      const ghost = id || box && !(end.message && atStart) &&
         inside({ ...box, x: box.x + end.ghost[0] * zoom, y: box.y + end.ghost[1] * zoom }, start)
       if (!ghost && !atStart) return
-      const base = ghost ? path.by : [0, 0]
+      const base = ghost ? target.by : [0, 0]
       let moved: Scene | null = null
       follow(p => {
         const [x, y] = straight(start, p)
         const by: Point = [base[0] + Math.round((x - start[0]) / zoom), base[1] + Math.round((y - start[1]) / zoom)]
-        moved = by[0] || by[1] ? setPath(scene, { ...path, by }) : null
+        const changed = by[0] !== target.by[0] || by[1] !== target.by[1]
+        moved = changed && (by[0] || by[1]) ? dragEnd(scene, target, by) : null
         onChange(moved)
-      }, () => { if (moved) onMove(moved) })
+      }, () => {
+        if (target !== path) pickPath(target)
+        if (moved) onMove(moved)
+      })
       return
     }
     if (tool === '라인 드로잉') return
@@ -123,12 +135,12 @@ export function Stage({ characters, path, pickPath, onNotice, menu, scene, ms, t
     onDoubleClick={(e) => { const id = hit(e); const found = scene.items.find((i) => i.id === id); if (!path && tool === '선택' && !locked && found && isText(found)) onEditing(id) }}>
     <canvas ref={canvas} width={1920} height={1080} aria-label="캔버스" />
     {gap && <p className="why gap" role="status">{gap}</p>}
-    {path && item && isAsset(item) && <MovePath scene={scene} item={item} move={path} assets={assets} save={onMove} pick={pickPath} menu={menu} />}
     {issue?.boxes.map((b) => <Frame key={b.id} box={b} tone="bad" scale={SCALE} />)}
     {issue && <p className="why" role="status">{issue.message}</p>}
     {item && isAsset(item) && item.background && !issue && !locked && tool === '선택' &&
       <b className="why" style={{ color: "var(--act)" }}>{room ? `${room.room} · ${room.game} · ${room.edition}판` : `${item.asset} · 겹 ${scene.items.filter(i => isAsset(i) && i.background === item.background).length}장`}</b>}
     {box && !handles && !editing && !(item && isAsset(item) && item.background) && <Frame box={box} tone="on" scale={SCALE} />}
+    {path && item && isAsset(item) && <MovePath scene={scene} item={item} move={path} cursor={cursor} assets={assets} save={onMove} pick={pickPath} menu={menu} />}
     {box && badge && <b className="badge" style={{ left: Math.max(18, Math.min(942, (box.x + box.w) * SCALE + 4)), top: Math.max(18, Math.min(522, box.y * SCALE - 4)) }}>{badge}</b>}
     {!path && box && item && isAsset(item) && !item.background && !assets.assets[item.asset]?.portrait && tool === '선택' && !locked && <div className="chips" onPointerDown={(e) => e.stopPropagation()}
       style={{ left: Math.min(730, Math.max(230, (box.x + box.w / 2) * SCALE)), top: box.y * SCALE < 42 ? Math.min(504, (box.y + box.h) * SCALE + 6) : box.y * SCALE - 42 }}>
@@ -138,7 +150,8 @@ export function Stage({ characters, path, pickPath, onNotice, menu, scene, ms, t
         <svg viewBox="0 0 28 18" width="28"><path d="M14 0v18" stroke="#a7a7ad" /><path className={item.flip ? 'empty' : ''} d="M10 3v12H1z" /><path className={item.flip ? '' : 'empty'} d="M18 3v12h9z" /></svg></button>
       <button onClick={() => {
         const moves = movesFor(scene, item.id)
-        pickPath(moves.findLast(m => m.at.ms <= ms) ?? moves[0] ?? newMove(scene, item, onNotice))
+        const move = moves.findLast(m => m.at.ms <= ms) ?? moves[0]
+        pickPath(move ?? newMove(scene, item, onNotice), move && ms > arrival(scene, move).ms ? ms : undefined)
       }}>이동</button>
       <Follow scene={scene} item={item} save={onMove} />
     </div>}

@@ -13,7 +13,7 @@ import { RoomPicker, type RoomPreview } from './RoomPicker'
 import { Portrait } from './PortraitPanel'
 import { caption, dialogue, placeFace, resizeAsset, splitFace } from './portrait'
 import { canSplitCaption, splitCaption } from './captionTime'
-import { movesFor, newMove, type Move } from './movement'
+import { movesFor, type Move } from './movement'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
 import { BASE_POSE, commentRange, isAsset, isText, itemKeys, itemName, lineTiming, hiddenWork, mergeNotice, mergeScenes, moveItem, moveScene, nextId, placeBackground, removeItem, reorderItem, resizeBackground, seconds, setAnimation, setStartCut, setLength, trimForMerge, withBackground, withItem } from './model'
@@ -78,7 +78,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   const [preview, setPreview] = useState<RoomPreview>()
   const [tool, setTool] = useState<Tool>('선택')
   const [selected, setSelected] = useState('')
-  const [pathId, setPathId] = useState('')
+  const [route, setRoute] = useState<{ move: Move; source: Scene; cursor?: number }>()
   const [editor, setEditing] = useState<string | { id: string; scene: string; at: number }>('')
   const splitting = typeof editor !== 'string'
   const editing = splitting ? editor.id : editor
@@ -286,15 +286,18 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   const selectedText = scene.items.find(i => i.id === selected)
   const actor = !locked && tool === '선택' && selectedText && isAsset(selectedText) && !selectedText.background && !assets.assets[selectedText.asset]?.portrait ? selectedText : undefined
   const moves = actor ? movesFor(scene, actor.id) : []
-  const path = pathId && actor && !playing ? moves.find(m => m.id === pathId) ?? (!moves.length ? newMove(scene, actor) : undefined) : undefined
-  const pickPath = (move?: Move): void => {
-    setPathId(move?.id ?? '')
-    if (move) seek(Math.min(scene.ms, Math.max(0, move.at.ms)))
+  const stored = moves.find(m => m.id === route?.move.id)
+  // 새 구간은 첫 드래그 전까지 편집기에만 둔다. 씬이 바뀌거나 되돌리면 초안도 버린다.
+  const path = actor && !playing && route?.move.item === actor.id
+    ? stored ?? (route.source === saved ? route.move : undefined) : undefined
+  const pickPath = (move?: Move, cursor?: number): void => {
+    setRoute(move ? { move, source: saved, cursor } : undefined)
+    if (move) seek(Math.min(scene.ms, Math.max(0, cursor ?? move.at.ms)))
   }
-  useEffect(() => setPathId(''), [scene.id, selected, tool, locked])
+  useEffect(() => setRoute(undefined), [scene.id, selected, tool, locked])
   useEffect(() => {
-    if (playing) setPathId('')
-    else if (path && path.at.ms !== ms) seek(Math.min(scene.ms, path.at.ms))
+    if (playing) setRoute(undefined)
+    else if (path && route?.cursor === undefined && path.at.ms !== ms) seek(Math.min(scene.ms, path.at.ms))
   }, [playing, path?.at.ms])
   const captionItem = !locked && tool === '선택' && selectedText && isText(selectedText) ? selectedText : undefined
   useEffect(() => {
@@ -502,7 +505,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
           <Portrait onNotice={setNotice} key={face.asset} scene={scene} item={face} asset={assets.assets[face.asset]} ms={ms} change={change}
             move={characters.length > 1 ? moveFace : undefined} />}
         <Stage onNotice={setNotice} characters={characters} scene={stage} ms={path?.at.ms ?? ms} transition={path ? '컷' : view.video.scenes[index].transition}
-          path={path} pickPath={pickPath} menu={setMenu} assets={showing ? showing.draw : assets} tool={tool} selected={selected} editing={editing} splitting={splitting} locked={locked || !!showing} issue={path || showing ? undefined : near}
+          path={path} cursor={ms} pickPath={pickPath} menu={setMenu} assets={showing ? showing.draw : assets} tool={tool} selected={selected} editing={editing} splitting={splitting} locked={locked || !!showing} issue={path || showing ? undefined : near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
           paletteScene={playing ? undefined : scene} low={!draft && issues[index].some(i => i.kind === '묻힘' && i.items.includes(selected))}
           onSplit={canSplit ? () => setEditing({ id: captionItem.id, scene: scene.id, at: ms }) : undefined}
@@ -540,7 +543,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
           <button className={range ? 'send' : 'send main'} disabled={Boolean(view.run) || outside.length > 0} onClick={() => { endComment(); setTool('선택'); void act(window.film.send(scene.id, agent)) }}>코멘트 {mine.length}건 보내기</button>
             <div className="agents" role="group" aria-label="AI 고르기">{AGENTS.map(({ id, label }) => <button key={id} aria-pressed={agent === id} className={agent === id ? 'on' : ''} onClick={() => setAgent(id)}>{label}</button>)}</div>
         </aside>}
-        <Bar move={moves.length ? path : undefined} words={captionItem} portraits={portraits.map(i => i.id)} onWords={setSelected} scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} tall={sounding} onSeek={at => { pickPath(); seek(at) }} onToggle={toggle} onRange={setRange}
+        <Bar move={path && stored} words={captionItem} portraits={portraits.map(i => i.id)} onWords={setSelected} scene={scene} ms={Math.min(ms, scene.ms)} playing={playing} range={range} locked={locked} tall={sounding} onSeek={at => { pickPath(); seek(at) }} onToggle={toggle} onRange={setRange}
           onDraft={setDraft} onSave={change} onMenu={setMenu}
           onLength={(length) => { change(setLength(scene, length)); seek(Math.min(ms, length)) }} />
         <button className={sounding ? 'sounding on' : 'sounding'} aria-pressed={sounding} onClick={() => { setSounding(!sounding); setClips([]) }}>소리</button>

@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest'
+import { pose, type DrawAssets } from '../core/draw'
 import { checkTiming, corner, elapsed, shift, viewAt } from '../core/motion'
 import { sceneSchema } from '../shared/schema'
+import { playbackScene } from '../shared/time'
 import type { AssetItem, Assets, Scene } from '../shared/types'
 import { moveItem } from './model'
-import { arrival, cameraGapSteps, movesFor, newMove, retimeMove, setPath, strideDistance, toggleFollow } from './movement'
+import { arrival, cameraGapSteps, chainMove, dragEnd, movesFor, newMove, retimeMove, setPath, strideDistance, toggleFollow } from './movement'
 
 const actor: AssetItem = { id: 'tol', asset: '톨', animation: '걷기', foot: [60, 150], scale: 1, speed: 1, flip: false }
 const scene: Scene = { id: 's', title: '이동', ms: 2000, items: [actor], effects: [] }
@@ -178,4 +180,82 @@ test('새 이동은 재생과 표시가 한 프레임도 겹치지 않으면 만
     else expect(move).toBeUndefined()
   }
   expect(notices.map(s => s.match(/\d+ms/)?.[0])).toEqual(['0ms', '0ms', '10ms', '16ms'])
+})
+
+test('앞 이동이 끝난 위치가 뒤 이동의 출발점이다. 모서리를 옮겨도 마지막 도착점은 그대로다', () => {
+  const s: Scene = { ...scene, markers: [{ id: 'm', name: '굽이', ms: 600 }], effects: [
+    { id: 'a', item: 'tol', effect: '이동', at: { ms: 100 }, until: { marker: 'm' }, by: [0, -30] },
+    { id: 'b', item: 'tol', effect: '이동', at: { marker: 'm', plus: 200 }, ms: 700, by: [40, 0], ease: '가속' }
+  ] }
+  const first = movesFor(s, actor.id)[0]!
+  expect(shift(s, actor.id, 800)).toEqual([0, -30])
+  expect(shift(setPath(s, { ...first, by: [8, -25] }), actor.id, 1500)).toEqual([48, -25])
+  const moved = dragEnd(s, first, [8, -25])
+  expect(shift(moved, actor.id, 600)).toEqual([8, -25])
+  expect(shift(moved, actor.id, 800)).toEqual([8, -25])
+  expect(shift(moved, actor.id, 1500)).toEqual([40, -30])
+  expect(sceneSchema.parse(moved).effects).toEqual([{ ...s.effects[0], by: [8, -25] }, { ...s.effects[1], by: [32, -5] }])
+})
+
+test('멈춤과 감속 뒤에 도착한 시각부터 다음 이동까지 잇고 늦게 찍은 재생 머리를 지킨다', () => {
+  const s: Scene = { ...scene, effects: [
+    { id: 'a', item: 'tol', effect: '이동', at: { ms: 100 }, ms: 400, by: [0, -30] },
+    { id: 'stop', item: '', effect: '히트스톱', at: { ms: 200 }, ms: 100 },
+    { id: 'slow', item: '', effect: '슬로 모션', at: { ms: 300 }, ms: 400, rate: 0.5 },
+    { id: 'b', item: 'tol', effect: '이동', at: { ms: 1300 }, ms: 500, by: [40, 0] }
+  ] }
+  const first = movesFor(s, actor.id)[0]!
+  const before = JSON.stringify(s)
+  const notices: string[] = []
+  const chain = (t: number) => chainMove(s, actor, first, t, message => notices.push(message))
+  expect(chain(0)).toMatchObject({ at: { ms: 800 }, ms: 500, by: [0, 0] })
+  expect(chain(1000)).toMatchObject({ at: { ms: 1000 }, ms: 300 })
+  expect(chain(1283)?.ms).toBe(17)
+  expect(chain(1284)).toBeUndefined()
+  expect(notices).toEqual([expect.stringContaining('16ms')])
+  expect(JSON.stringify(s)).toEqual(before)
+})
+
+test('표시와 재생 구간 중 먼저 닫히는 곳까지 멈춤과 슬로 모션을 빼서 잇는다', () => {
+  const item: AssetItem = { ...actor, play: [0, 1700], to: { marker: 'out' } }
+  const s: Scene = { ...scene, items: [item], markers: [{ id: 'out', name: '퇴장', ms: 1600 }], effects: [
+    { id: 'a', item: 'tol', effect: '이동', at: { ms: 0 }, ms: 500, by: [10, 0] },
+    { id: 'slow', item: '', effect: '슬로 모션', at: { ms: 500 }, ms: 500, rate: 0.5 },
+    { id: 'stop', item: '', effect: '히트스톱', at: { ms: 1100 }, ms: 100 }
+  ] }
+  const next = chainMove(s, item, movesFor(s, item.id)[0]!, 0, message => { throw Error(message) })!
+  expect(next.ms).toBe(750)
+  expect(arrival(s, next).ms).toBe(1600)
+  const shorter = chainMove(s, { ...item, play: [0, 1300] }, movesFor(s, item.id)[0]!, 0, message => { throw Error(message) })!
+  expect(arrival(s, shorter).ms).toBe(1300)
+})
+
+test('겹친 앞 이동이 계속되는 동안에는 이을 수 없고 겹친 끝은 따로 옮긴다', () => {
+  const s: Scene = { ...scene, effects: [
+    { id: 'a', item: 'tol', effect: '이동', at: { ms: 0 }, ms: 900, by: [30, 0] },
+    { id: 'b', item: 'tol', effect: '이동', at: { ms: 200 }, ms: 300, by: [0, -50] }
+  ] }
+  const [a, b] = movesFor(s, actor.id)
+  const notices: string[] = []
+  expect(chainMove(s, actor, b!, 0, text => notices.push(text))).toBeUndefined()
+  expect(notices[0]).toContain('앞 이동')
+  expect(chainMove(s, actor, b!, 900, text => notices.push(text))?.at.ms).toBe(900)
+  expect(dragEnd(s, a!, [35, 0]).effects[1]).toEqual(s.effects[1])
+})
+
+test('걷기 컷과 보폭이 이어지고 카메라만 되짚은 길을 따라간다. 인물을 뒤집지 않는다', () => {
+  const item = { ...actor, from: 0, to: scene.ms, startCut: 2 }
+  const s = toggleFollow({ ...scene, items: [item], effects: [
+    { id: 'a', item: 'tol', effect: '이동', at: { ms: 0 }, ms: 500, by: [20, 0] }
+  ] }, item)
+  const next = chainMove(s, item, movesFor(s, item.id)[0]!, 0, message => { throw Error(message) })!
+  const joined = setPath(s, { ...next, by: [-60, 0] })
+  const now = playbackScene(joined)
+  const walk = assets.톨!.motions.걷기!
+  // 그림 대신 컷 번호로 걷기 순서를 비교한다.
+  const draw = { assets, cuts: new Map([[walk, [1, 2]]]) } as unknown as DrawAssets
+  expect([399, 400, 499, 500, 600].map(t => pose(now, item, t, draw)?.cut)).toEqual([1, 2, 2, 1, 2])
+  expect(movesFor(joined, item.id).map(m => strideDistance(joined, item, m, assets))).toEqual([20, 60])
+  expect([0, 500, 1000, 2000].map(t => corner(viewAt(joined, t))[0])).toEqual([0, 20, 0, -40])
+  expect(joined.items).toEqual([{ ...actor, from: 0, to: scene.ms, startCut: 2 }])
 })
