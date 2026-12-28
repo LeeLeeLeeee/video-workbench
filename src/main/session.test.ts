@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { loadProject } from '../core/files'
 import { promptFor, Session } from './session'
+import { originalItem } from '../shared/time'
 
 const sample = join(__dirname, '../../samples/톨의-세-갈래-길')
 let folder: string
@@ -85,7 +86,10 @@ ${DONE}`
   await vi.waitFor(() => expect(session.view().reviews.paths).toBeDefined(), { timeout: 8000 })
   await session.approve('paths')
   const reopened = await Session.open(root, { program: '/usr/bin/true', script: '' }, () => undefined)
-  expect(reopened.view().scenes[1]).toEqual({ ...JSON.parse(before['scenes/02-paths.json']!), ms: 500, fullMs: 4000 })
+  const short = reopened.view().scenes[1]!
+  // 잘린 뒤에 그리는 선은 가려 두고, 원래 양끝을 함께 남긴다.
+  expect(short.items.find(i => i.id === 'guide-knight')).toMatchObject({ from: 840, beforeTrim: { from: 0 } })
+  expect({ ...short, items: short.items.map(originalItem) }).toEqual({ ...JSON.parse(before['scenes/02-paths.json']!), ms: 500, fullMs: 4000 })
 }, 20000)
 
 test('AI가 맡기지 않은 씬도 바꾸면 결과를 쓰지 않는다', async () => {
