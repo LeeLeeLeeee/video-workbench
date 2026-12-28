@@ -2,7 +2,8 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, r
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { Session } from './session'
+import { loadProject } from '../core/files'
+import { promptFor, Session } from './session'
 
 const sample = join(__dirname, '../../samples/톨의-세-갈래-길')
 let folder: string
@@ -223,4 +224,18 @@ test('옛 씬을 열거나 화자만 바꾸면 내보낸 영상은 그대로이�
   expect(await session.changedScenes(start)).toEqual([])
   await session.undo()
   expect(files()).toEqual(before)
+})
+
+test('화자가 끊긴 파일은 어느 대사인지 알리고, AI에는 인물을 지울 때 할 일을 전한다', async () => {
+  const file = join(root, 'scenes/02-paths.json')
+  const scene = JSON.parse(readFileSync(file, 'utf8'))
+  const line = scene.items.find((i: { text?: string }) => i.text === '기사')
+  const comment = { id: 'c', scenes: ['paths'], item: 'knight', from: 0, to: 100, text: '빼 줘', state: '대기' as const }
+  expect(promptFor(await loadProject(root), 'paths', '02-paths.json', [comment])).not.toContain('speaker')
+  line.speaker = 'knight'
+  writeFileSync(file, JSON.stringify(scene))
+  expect(promptFor(await loadProject(root), 'paths', '02-paths.json', [comment])).toContain('speaker를 null로')
+  line.speaker = 'gone'
+  writeFileSync(file, JSON.stringify(scene))
+  await expect(loadProject(root)).rejects.toThrow(line.id + ' 대사의 화자를 확인하세요.')
 })

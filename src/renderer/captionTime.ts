@@ -84,6 +84,9 @@ function boundaryRows(scene: Scene, rows: Row[], selected: Row, start: number, p
   if (!speakers.some(i => i.to === start) || !speakers.some(i => i.from === start)) {
     return captionLine(scene, at, selected, start)
   }
+  // 셋 이상이 맞닿으면 화자를 기록한 자막은 같은 줄에서만 짝을 찾는다.
+  const chosen = original.get(selected.id)!
+  if (speakers.length > 2 && isText(chosen) && chosen.speaker !== undefined) return captionLine(scene, at, selected, start)
   if (speakers.includes(selected)) return speakers
   return captionLine(scene, at.filter(i => !speakers.includes(i)), selected, start)
 }

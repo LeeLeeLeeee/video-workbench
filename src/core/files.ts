@@ -75,7 +75,9 @@ export async function loadProject(root: string): Promise<Project & { hashes: Rec
     hashes[file] = result.hash
     const parsed = schema.safeParse(result.data)
     if (parsed.success) return parsed.data
-    const field = parsed.error.issues[0].path.join('.')
+    const [issue] = parsed.error.issues
+    const field = issue.path.join('.')
+    if (!field && issue.code === 'custom') throw new Error(file + ': ' + issue.message)
     throw new Error(file + (field ? '의 ' + field + ' 값이 없거나 잘못됐습니다.' : '의 파일 형식이 잘못됐습니다.'))
   }
   const video = await read('video.json', videoSchema)

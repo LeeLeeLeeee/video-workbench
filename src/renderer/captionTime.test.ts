@@ -238,6 +238,18 @@ test('화자를 지우거나 합칠 때 잘라 내면 글자는 해설로 남고
   }
 })
 
+test('세 대사가 한 순간에 맞닿으면 화자를 기록해도 같은 줄의 두 대사만 함께 옮긴다', () => {
+  const first = { ...text, speaker: fox.id, to: 1500 }
+  const next = { ...text, id: 'next', speaker: fox.id, from: 1500 }
+  const other: TextItem = { ...text, id: 'other', speaker: cat.id, center: [76, 78], from: 1500 }
+  const talk = { ...scene, markers: [], items: [fox, cat, first, next, other] }
+  for (const [id, side] of [['title', 'to'], ['next', 'from']] as const) {
+    const moved = moveCaption(talk, id, side, 1800, 0, [])
+    expect(moved.items.slice(2)).toEqual([{ ...first, to: 1800 }, { ...next, from: 1800 }, other])
+  }
+  expect(moveCaption(talk, 'other', 'from', 1800, 0, []).items.slice(2)).toEqual([first, next, { ...other, from: 1800 }])
+})
+
 test('평온한 두 화자의 씬을 합쳐도 위치가 다른 대사 경계를 함께 옮긴다', () => {
   const first = { ...scene, items: [fox, { ...text, speaker: fox.id }] }
   const reply: TextItem = { ...text, speaker: cat.id, center: [76, 78] }

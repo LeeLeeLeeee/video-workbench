@@ -286,7 +286,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     if (face && !range) return setNotice('마커 사이를 한 프레임 이상 벌려 주세요.')
     const layout = face ? caption(face.foot[0] - placeFace(assets.assets[face.asset], '가운데').foot[0]) : { center }
     setEditing(add('text', id => {
-      const text = { id, text: '텍스트', speaker: picked?.id ?? null, ...layout, size: face ? 13 : 9, color: LINE_COLOR, ...(range && { from: range.from, to: range.to }) }
+      const text = { id, text: '텍스트', ...(picked ? { speaker: picked.id } : !face && { speaker: null }), ...layout, size: face ? 13 : 9, color: LINE_COLOR, ...(range && { from: range.from, to: range.to }) }
       const next = { ...scene, ...(range && { markers: range.markers }), items: [...scene.items, text] }
       const [dark, white] = contrastAt(next, id, assets, [text, { color: '#ffffff' }])
       if (white.share < dark.share) text.color = '#ffffff'
