@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { corner, shift, viewAt } from '../core/motion'
+import { checkTiming, corner, elapsed, shift, viewAt } from '../core/motion'
 import { sceneSchema } from '../shared/schema'
 import type { AssetItem, Assets, Scene } from '../shared/types'
 import { moveItem } from './model'
@@ -113,4 +113,58 @@ test('나중에 시작한 따라가기를 끄면 카메라가 닿은 때의 구�
     { id: 'c', effect: '카메라', item: '', follow: 'tol', center: [0, -40], at: { ms: 1000 }, ms: 200 }
   ] }
   expect(viewAt(toggleFollow(s, actor), 1500)).toEqual(viewAt(s, 1500))
+})
+
+test('마커 없는 이동도 재생 시간으로 도착을 구하고 목표와 씬 끝의 자리를 구분한다', () => {
+  const s: Scene = { ...scene, ms: 3000, effects: [
+    { id: 'go', effect: '이동', item: actor.id, at: { ms: 0 }, ms: 3000, by: [240, 0] },
+    { id: 'slow', effect: '슬로 모션', item: '', at: { ms: 1000 }, ms: 1000, rate: .25 }
+  ] }
+  const move = movesFor(s, actor.id)[0]!
+  const message = '도착 3.75초 · 씬보다 0.75초 늦음'
+  expect(arrival(s, move)).toEqual({ ms: 3750, by: [240, 0], ghost: [180, 0], message })
+  expect(checkTiming(s).map(i => i.message)).toEqual(['go · ' + message])
+  const marked = { ...s, markers: [{ id: 'end', name: '결승', ms: 3000, endOf: 'go' }] }
+  expect(checkTiming(marked).map(i => i.message)).toEqual(['go · ' + message])
+  const fixed = retimeMove(s, move, 'to', 2200)
+  expect(arrival(fixed, movesFor(fixed, actor.id)[0]!)).toEqual({ ms: 2950, by: [240, 0], ghost: [240, 0] })
+  expect(checkTiming(fixed)).toEqual([])
+  expect(move.ms).toBe(3000)
+})
+
+test('겹친 이동과 멈춤은 씬 끝까지 재생한 변위를 쓰고 다음 씬 밖의 멈춤은 무시한다', () => {
+  const s: Scene = { ...scene, effects: [
+    { id: 'rise', effect: '이동', item: actor.id, at: { ms: 0 }, ms: 1800, by: [0, -90] },
+    { id: 'go', effect: '이동', item: actor.id, at: { ms: 400 }, ms: 1600, by: [160, 0], ease: '가속' },
+    { id: 'slow', effect: '슬로 모션', item: '', at: { ms: 500 }, ms: 1000, rate: .5 },
+    { id: 'stop', effect: '히트스톱', item: '', at: { ms: 700 }, ms: 202 },
+    { id: 'outside', effect: '히트스톱', item: '', at: { ms: 2100 }, ms: 400 }
+  ] }
+  const move = movesFor(s, actor.id)[1]!
+  const result = arrival(s, move)
+  expect(result.ms).toBe(2601)
+  expect(elapsed(s, 400, result.ms - 1)).toBeLessThan(move.ms)
+  expect(result.ghost).toEqual([39, -50])
+  expect(arrival(toggleFollow(s, actor), move)).toEqual(result)
+})
+
+test('감속 없는 이동과 화면 밖으로 나가는 이동에는 새 검사 안내를 붙이지 않는다', () => {
+  const move = { ...newMove(scene, actor), by: [400, 0] as [number, number] }
+  const plain = setPath(scene, move)
+  expect(arrival(plain, move)).toEqual({ ms: 2000, by: move.by, ghost: move.by })
+  expect(checkTiming(plain)).toEqual([])
+  const s: Scene = { ...plain, effects: [...plain.effects, { id: 'pause', effect: '히트스톱', item: '', at: { ms: 10 }, ms: 150 }] }
+  expect(checkTiming(s)).toEqual([])
+  expect(checkTiming(toggleFollow(s, actor)).map(i => i.message)).toEqual(['move-1 · 도착 2.15초 · 씬보다 0.15초 늦음'])
+})
+
+test('멈춘 채로 씬이 끝나면 출발 자리에 남고, 경계에 도착하면 늦지 않는다', () => {
+  const move = { ...newMove(scene, actor), by: [80, 0] as [number, number] }
+  const s: Scene = { ...scene, effects: [move, { id: 'stop', effect: '히트스톱', item: '', at: { ms: 0 }, ms: 2000 }] }
+  expect(arrival(s, move)).toMatchObject({ ms: 4000, by: move.by, ghost: [0, 0] })
+  expect(checkTiming(s)).toHaveLength(1)
+  expect(checkTiming({ ...s, items: [{ ...actor, depth: 1, tile: true }] })).toEqual([])
+  const full = { ...s, ms: 4000 }
+  expect(arrival(full, move)).toEqual({ ms: 4000, by: move.by, ghost: move.by })
+  expect(checkTiming(full)).toEqual([])
 })

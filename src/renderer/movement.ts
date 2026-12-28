@@ -1,5 +1,5 @@
-import { corner, elapsed, shift, viewAt } from '../core/motion'
-import { resolveScene } from '../shared/time'
+import { corner, moveTiming, shift, viewAt } from '../core/motion'
+import { playbackScene, resolveScene } from '../shared/time'
 import type { Assets, AssetItem, Effect, Point, ResolvedEffect, Scene } from '../shared/types'
 import { nextId } from './model'
 import { FRAME, moveMarkers, shiftAt } from './timing'
@@ -24,13 +24,17 @@ export function newMove(scene: Scene, item: AssetItem): Move {
 }
 
 // 겹친 다른 이동과 히트스톱까지 더해, 이 이동이 실제로 끝나는 시각과 그때까지 움직인 거리.
-export function arrival(source: Scene, move: Move): { ms: number; by: Point } {
-  const scene = resolveScene(source), start = move.at.ms
-  let ms = start + move.ms
-  while (ms < scene.ms && elapsed(scene, start, ms) < move.ms - 0.001) ms += 1000 / 60
-  const others = { ...scene, effects: scene.effects.filter(e => e.id !== move.id) }
-  const a = shift(others, move.item, start), b = shift(others, move.item, ms)
-  return { ms, by: [move.by[0] + b[0] - a[0], move.by[1] + b[1] - a[1]] }
+export function arrival(source: Scene, move: Move): { ms: number; by: Point; ghost: Point; message?: string } {
+  const scene = playbackScene(source), start = move.at.ms
+  const timing = moveTiming(scene, move)
+  const paths = timing.message ? scene : resolveScene(source)
+  const others = { ...paths, effects: paths.effects.filter(e => e.id !== move.id) }
+  const a = shift(others, move.item, start), b = shift(others, move.item, timing.ms)
+  const by: Point = [move.by[0] + b[0] - a[0], move.by[1] + b[1] - a[1]]
+  if (!timing.message || (!move.by[0] && !move.by[1])) return { ms: timing.ms, by, ghost: by }
+  const last = shift(scene, move.item, scene.ms)
+  const ghost: Point = [last[0] - a[0], last[1] - a[1]]
+  return { ...timing, by, ghost }
 }
 
 // 기존 이동의 마커와 after 연결은 숫자로 덮어쓰지 않는다.

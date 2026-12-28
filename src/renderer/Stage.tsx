@@ -67,9 +67,11 @@ export function Stage({ characters, path, pickPath, menu, scene, ms, transition,
     setColors(false)
     const start = point(e)
     if (path) {
-      const end = arrival(scene, path).by
-      const ghost = e.target instanceof SVGCircleElement || box && inside({ ...box, x: box.x + end[0] * zoom, y: box.y + end[1] * zoom }, start)
-      if (!ghost && !(box && inside(box, start))) return
+      const end = arrival(scene, path)
+      const atStart = box && inside(box, start)
+      const ghost = e.target instanceof SVGCircleElement || box && !(end.message && atStart) &&
+        inside({ ...box, x: box.x + end.ghost[0] * zoom, y: box.y + end.ghost[1] * zoom }, start)
+      if (!ghost && !atStart) return
       const base = ghost ? path.by : [0, 0]
       let moved: Scene | null = null
       follow(p => {

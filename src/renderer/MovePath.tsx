@@ -24,6 +24,8 @@ export function MovePath({ scene, item, move, assets, save, pick, menu }: {
   const [x, y] = [item.foot[0] + dx - ox, item.foot[1] + dy - oy]
   const end = arrival(scene, move)
   const [tx, ty] = [x + end.by[0], y + end.by[1]]
+  const [gx, gy] = [x + end.ghost[0], y + end.ghost[1]]
+  const poseMs = (end.message ? scene.ms : end.ms) - 1
   const ghost = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const ctx = ghost.current!.getContext('2d')!
@@ -31,15 +33,15 @@ export function MovePath({ scene, item, move, assets, save, pick, menu }: {
     const now = resolveScene(scene)
     const actor = now.items.find(i => i.id === item.id)
     if (!actor || !('asset' in actor) || (!move.by[0] && !move.by[1])) return
-    const last = pose(now, actor, end.ms - 1, assets)
+    const last = pose(now, actor, poseMs, assets)
     if (!last) return
     ctx.save()
     ctx.imageSmoothingEnabled = false
-    ctx.translate(tx * view.k, ty * view.k)
+    ctx.translate(gx * view.k, gy * view.k)
     ctx.scale((item.flip ? -1 : 1) * item.scale * view.k, item.scale * view.k)
     ctx.drawImage(last.cut.image, -last.motion.foot[0], -last.motion.foot[1])
     ctx.restore()
-  }, [scene, item, move, assets, end.ms, tx, ty, view.k])
+  }, [scene, item, move, assets, poseMs, gx, gy, view.k])
   const distance = strideDistance(scene, item, move, assets.assets)
   const options: (Ease | undefined)[] = [undefined, '가속', '감속', '부드럽게']
   const labels = (e: { currentTarget: HTMLElement }) => {
@@ -48,7 +50,7 @@ export function MovePath({ scene, item, move, assets, save, pick, menu }: {
       act: () => save(setPath(scene, { ...move, ease })) })) })
   }
   return <>
-    <canvas className="draft ghost" ref={ghost} width={1920} height={1080} aria-label="도착 모습" />
+    <canvas className="draft ghost" ref={ghost} width={1920} height={1080} aria-label={end.message ? '씬 끝 모습' : '도착 모습'} />
     <svg className="draft route" viewBox="0 0 1920 1080">
       <line x1={x * view.k} y1={y * view.k} x2={tx * view.k} y2={ty * view.k} />
       <circle cx={x * view.k} cy={y * view.k} r="9" />
@@ -61,7 +63,7 @@ export function MovePath({ scene, item, move, assets, save, pick, menu }: {
           on: m.id === move.id, act: () => pick(m) })) })
       }}>이동 {moves.findIndex(m => m.id === move.id) + 1} ▾</button>}
       <span>{moves.length ? `${Math.round(Math.hypot(...move.by))}px · ${seconds(move.ms)}초` : '도착할 자리로 끌기'}
-        {distance && ` · 보폭 기준 ${distance}px`}</span>
+        {distance && ` · 보폭 기준 ${distance}px`}{end.message && ' · ' + end.message}</span>
       {moves.length > 0 && <button onClick={labels}>{move.ease ?? '일정하게'} ▾</button>}
       <Follow scene={scene} item={item} save={save} />
       {moves.length > 0 && <button onClick={() => {

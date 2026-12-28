@@ -56,6 +56,25 @@ export function elapsed(source: Source, from: number, ms: number) {
   return sum
 }
 
+// 재생 시간이 이동 길이에 처음 닿는 밀리초. 멈춤 구간에서도 elapsed는 줄지 않는다.
+export function moveTiming(scene: Scene, e: Effect) {
+  const start = e.at.ms
+  let lo = start + e.ms
+  if (elapsed(scene, start, lo) >= e.ms) return { ms: lo }
+  let hi = lo
+  for (const p of effectsFor(scene, '')) {
+    if (p.effect === '히트스톱' || p.effect === '슬로 모션') hi += p.ms
+  }
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (elapsed(scene, start, mid) >= e.ms) hi = mid
+    else lo = mid
+  }
+  if (hi <= scene.ms) return { ms: hi }
+  const seconds = (ms: number) => (ms / 1000).toFixed(ms % 10 ? 3 : 2)
+  return { ms: hi, message: `도착 ${seconds(hi)}초 · 씬보다 ${seconds(hi - scene.ms)}초 늦음` }
+}
+
 export interface IssueNames {
   items: Map<string, string>
   effects: Map<string, string>
@@ -75,16 +94,27 @@ export function checkTiming(source: Source, scene = playbackScene(source), names
     if (latest && e.at.ms < latest.at.ms + latest.ms) warn(e.id, e.at.ms, label(latest.id) + '와 시간 조절 구간이 겹칩니다.')
     if (!latest || e.at.ms + e.ms > latest.at.ms + latest.ms) latest = e
   }
-  // elapsed is monotone, including while a hit stop holds the same pose.
+  const late = new Set<string>()
+  for (const e of scene.effects) {
+    if (e.effect !== '이동' || (!e.by[0] && !e.by[1])) continue
+    if (!pauses.length || elapsed(scene, e.at.ms, scene.ms) >= e.ms) continue
+    const { ms, message } = moveTiming(scene, e)
+    if (!message) continue
+    const item = scene.items.find(i => i.id === e.item)
+    if (!item || !('asset' in item) || item.background || item.depth !== undefined || item.tile || (item.to ?? scene.ms) < scene.ms) continue
+    // 화면을 지나 나가는 목표는 제외한다. 따라가는 카메라는 도착 때의 구도를 쓴다.
+    const view = viewAt(scene, ms), [ox, oy] = corner(view)
+    const [dx, dy] = shift(scene, item.id, ms)
+    const x = item.foot[0] + dx - ox, y = item.foot[1] + dy - oy
+    if (x < 0 || x >= view.w || y < 0 || y >= view.h) continue
+    warn(e.id, e.at.ms, message)
+    late.add(e.id)
+  }
   function checkEnd(e: Effect, expected: number, marker: string) {
-    let lo = e.at.ms, hi = lo + e.ms + pauses.reduce((sum, p) => sum + p.ms, 0)
-    while (hi - lo > 1) {
-      const mid = Math.floor((lo + hi) / 2)
-      if (elapsed(scene, e.at.ms, mid) >= e.ms) hi = mid
-      else lo = mid
-    }
-    if (Math.abs(hi - expected) < 1000 / 60) return
-    warn(e.id, expected, marker + ' 기준 ' + expected + 'ms와 이동 끝 ' + hi + 'ms가 다릅니다.')
+    if (late.has(e.id)) return
+    const { ms } = moveTiming(scene, e)
+    if (Math.abs(ms - expected) < 1000 / 60) return
+    warn(e.id, expected, marker + ' 기준 ' + expected + 'ms와 이동 끝 ' + ms + 'ms가 다릅니다.')
   }
   for (const m of scene.markers ?? []) {
     if (!m.endOf) continue
