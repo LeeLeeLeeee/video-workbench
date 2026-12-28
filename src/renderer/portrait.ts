@@ -97,7 +97,11 @@ export function splitFace(scene: Scene, face: AssetItem, id: string, ms = 0, ass
       owners.set(l.id, { rank, face: ambiguous ? undefined : e.item })
     }
   })
-  const items = scene.items.filter(item => item.id === face.id || owners.get(item.id)?.face === face.id)
+  const items = scene.items.filter(item => {
+    if (!('text' in item)) return item.id === face.id
+    // 해설은 옮기지 않는다. 화자를 기록하지 않은 옛 자막만 표정 마커로 판단한다.
+    return (item.speaker === undefined ? owners.get(item.id)?.face : item.speaker) === face.id
+  })
   const moved = new Set(items.map(i => i.id))
   const effects = detach(scene, ref => 'after' in ref).effects.filter(e => moved.has(e.item))
   const markers = scene.markers?.map(({ endOf, ...m }) => endOf && effects.some(e => e.id === endOf) ? { ...m, endOf } : m)

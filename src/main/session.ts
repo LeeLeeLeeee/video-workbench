@@ -99,10 +99,18 @@ export class Session {
     }
     const bg = start.video.backgroundSound
     const musicChanged = !isDeepStrictEqual(bg, now.video.backgroundSound) || (bg && soundChanged(bg.sound))
+    // 화자는 편집할 때만 쓰므로 내보낸 영상에 변경 경고를 띄우지 않는다.
+    const rendered = (scene?: Scene) => scene && {
+      ...scene, items: scene.items.map(item => {
+        if (!('speaker' in item)) return item
+        const { speaker, ...rest } = item
+        return rest
+      })
+    }
     const changed: number[] = []
     for (let i = 0; i < Math.max(start.scenes.length, now.scenes.length); i++) {
       const scene = start.scenes[i]
-      if (musicChanged || !scene || !isDeepStrictEqual(scene, now.scenes[i])
+      if (musicChanged || !scene || !isDeepStrictEqual(rendered(scene), rendered(now.scenes[i]))
         || start.video.scenes[i].transition !== now.video.scenes[i].transition
         || (scene.background && assetChanged(scene.background))
         || scene.items.some(item => 'asset' in item && assetChanged(item.asset))

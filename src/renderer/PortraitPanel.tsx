@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { Asset, AssetItem, Scene } from '../shared/types'
+import type { MenuAt } from './ui'
+import type { Asset, AssetItem, Assets, Scene, TextItem } from '../shared/types'
 import { resolveScene } from '../shared/time'
 import { BASE_POSE, withItem } from './model'
 import { express, placeFace, positions } from './portrait'
@@ -36,4 +37,30 @@ export function Portrait({ scene, item, asset, ms, change, move }: {
       foot: [item.foot[0] + (item.flip ? -1 : 1) * (asset.motions[BASE_POSE].width - 2 * asset.motions[BASE_POSE].foot[0]), item.foot[1]] })}>좌우 반전</button>
     {move && <button onClick={move}>새 씬으로</button>}
   </section>
+}
+
+export function Speaker({ scene, line, characters, assets, menu, change }: {
+  scene: Scene; line: TextItem; characters: AssetItem[]; assets: Assets; menu(value: MenuAt): void; change(next: Scene): void
+}) {
+  if (!characters.length) return null
+  const current = characters.find(i => i.id === line.speaker)
+  const asset = current && assets[current.asset]
+  const image = asset?.motions[BASE_POSE]
+  const name = (i: AssetItem) => i.asset === '해설' || characters.some(j => j.id !== i.id && j.asset === i.asset)
+    ? i.asset + ' · ' + i.id : i.asset
+  const title = current ? '화자 · ' + name(current) : line.speaker === null ? '해설' : '화자 미지정'
+  const option = (label: string, speaker: string | null) => ({
+    label, on: line.speaker === speaker, act: () => {
+      if (line.speaker !== speaker) change(withItem(scene, line.id, () => ({ ...line, speaker })))
+    }
+  })
+  return <button className="speaker" title={title + ' · 화자 바꾸기'} aria-label={title + ' · 화자 바꾸기'} aria-haspopup="menu"
+    onClick={e => {
+      const { left, bottom } = e.currentTarget.getBoundingClientRect()
+      menu({ x: left, y: bottom + 4, items: [...characters.map(i => option(name(i), i.id)), option('해설', null)] })
+    }}>
+    {image ? <svg viewBox={(asset.portrait?.face ?? [0, 0, image.width, image.height]).join(' ')}>
+      <image href={image.src} width={image.width * image.durations.length} height={image.height} /></svg>
+      : line.speaker === null ? '해설' : '?'}
+  </button>
 }

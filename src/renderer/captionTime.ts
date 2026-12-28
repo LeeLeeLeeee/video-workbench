@@ -73,8 +73,10 @@ function boundaryRows(scene: Scene, rows: Row[], selected: Row, start: number, p
     (i.to === start && original.get(i.id)!.to !== undefined))
   // 합친 대화는 두 화자의 자리가 달라도 먼저 짝짓는다. 다른 글자를 끌 때도 이 짝을 빼 둔다.
   const speakers = at.filter(i => {
+    const item = original.get(i.id)!
+    if (isText(item) && item.speaker !== undefined) return item.speaker !== null
     const key = i.to === start ? 'to' : 'from'
-    const ref = original.get(i.id)![key]
+    const ref = item[key]
     if (typeof ref !== 'object') return false
     return scene.effects.some(e => e.effect === '동작' && portraits.includes(e.item) &&
       (key === 'to' ? e.until?.marker === ref.marker : 'marker' in e.at && e.at.marker === ref.marker))

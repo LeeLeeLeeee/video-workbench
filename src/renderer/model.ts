@@ -128,9 +128,14 @@ export function removeItem(scene: Scene, id: string): Scene {
   return layers.length ? layers.reduce((s, i) => removeOne(s, i.id), scene) : removeOne(scene, id)
 }
 
+function clearSpeakers(items: Item[], missing: (id: string) => boolean): Item[] {
+  return items.map(i => isText(i) && i.speaker && missing(i.speaker) ? { ...i, speaker: null } : i)
+}
+
 function removeOne(scene: Scene, id: string): Scene {
   const allowOverlap = scene.allowOverlap?.filter((pair) => !pair.includes(id))
-  return keepEnds({ ...scene, items: scene.items.filter((i) => i.id !== id), effects: scene.effects.filter((e) => e.item !== id && !('follow' in e && e.follow === id)).map((e): Effect => {
+  const items = clearSpeakers(scene.items.filter(i => i.id !== id), speaker => speaker === id)
+  return keepEnds({ ...scene, items, effects: scene.effects.filter((e) => e.item !== id && !('follow' in e && e.follow === id)).map((e): Effect => {
     if (!('behind' in e) || e.behind !== id) return e
     const { behind: _behind, ...rest } = e
     return rest
@@ -210,7 +215,7 @@ export function trimForMerge(source: Scene): Scene {
     if (ends.has(e.id) || (e.effect !== '히트스톱' && e.effect !== '슬로 모션')) return [e]
     return [{ ...e, until: undefined, ms: ms - start }]
   })
-  return keepEnds({ ...scene, items, effects, markers, sounds: scene.sounds?.filter(s => !s.hidden),
+  return keepEnds({ ...scene, items: clearSpeakers(items, id => !ids.has(id)), effects, markers, sounds: scene.sounds?.filter(s => !s.hidden),
     allowOverlap: scene.allowOverlap?.filter(([a, b]) => ids.has(a) && ids.has(b)) })
 }
 
@@ -257,7 +262,9 @@ export function mergeScenes(a: Scene, b: Scene): Scene {
       return { ...i, to: i.to ?? a.ms }
     }),
     ...b.items.map((i): Item => ({
-      ...i, id: itemIds.get(i.id)!, ...(isAsset(i) && i.background && { background: itemIds.get(i.background) }), from: typeof i.from === 'object' ? ref(i.from) : (i.from ?? 0) + a.ms,
+      ...i, id: itemIds.get(i.id)!,
+      ...(isText(i) && i.speaker && { speaker: itemIds.get(i.speaker)! }),
+      ...(isAsset(i) && i.background && { background: itemIds.get(i.background) }), from: typeof i.from === 'object' ? ref(i.from) : (i.from ?? 0) + a.ms,
       to: typeof i.to === 'object' ? ref(i.to) : i.to === undefined ? undefined : i.to + a.ms,
       ...(isAsset(i) && i.play && { play: [i.play[0] + a.ms, i.play[1] + a.ms] as [number, number] })
     }))

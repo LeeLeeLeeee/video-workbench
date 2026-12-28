@@ -18,7 +18,7 @@ const item = z.union([
     play: z.tuple([ms, ms]).refine(([a, b]) => a < b).optional(),
     depth: z.number().min(0).max(4).optional(), tile: z.boolean().optional(), background: id.optional()
   }).refine(i => Number.isSafeInteger(i.scale) || (i.background && i.scale < 1), '배경만 1배보다 작게 놓을 수 있습니다.'),
-  z.strictObject({ ...base, text: name, wrap: z.int().positive().optional(), center: point, size: z.int().positive(), color: color.optional(),
+  z.strictObject({ ...base, text: name, speaker: id.nullish(), wrap: z.int().positive().optional(), center: point, size: z.int().positive(), color: color.optional(),
     edge: z.strictObject({ kind: z.enum(['테두리', '받침']), color }).optional() }),
   z.strictObject({ ...base, line: z.array(point).min(2), color })
 ])
@@ -73,6 +73,11 @@ const sceneShape = z.strictObject({
 }).superRefine((scene, ctx) => {
   try { resolveScene(scene as Scene) }
   catch (err) { ctx.addIssue({ code: 'custom', message: (err as Error).message }) }
+  for (const i of scene.items) {
+    if (!('text' in i) || !i.speaker) continue
+    if (scene.items.some(a => a.id === i.speaker && 'asset' in a && !a.background)) continue
+    ctx.addIssue({ code: 'custom', message: i.id + ' 대사의 화자를 확인하세요.' })
+  }
   const known = (ref?: string) => ref === undefined || scene.items.some(i => i.id === ref)
   for (const e of scene.effects) {
     if (e.item === '') {

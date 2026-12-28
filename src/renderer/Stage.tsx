@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent as Press } from 'react'
 import { drawFrame, hitItem, inside, type DrawAssets } from '../core/draw'
 import { toScene, viewAt } from '../core/motion'
-import type { Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
+import type { AssetItem, Box, Issue, LineItem, Point, Scene, Transition } from '../shared/types'
 import { Follow, MovePath } from './MovePath'
 import { arrival, cameraGapSteps, movesFor, newMove, setPath, type Move } from './movement'
 import { schedule } from './checks'
 import type { MenuAt } from './ui'
+import { Speaker } from './PortraitPanel'
 import { Colors } from './Colors'
 import { Frame } from './Compare'
 import { isAsset, isText, moveItem } from './model'
@@ -17,8 +18,8 @@ export type Tool = '선택' | '에셋 추가' | '텍스트' | '라인 드로잉'
 /** 거의 가로나 세로인 선은 반듯하게 맞춘다. */
 const straight = ([ax, ay]: Point, [bx, by]: Point): Point => [Math.abs(bx - ax) < 4 ? ax : bx, Math.abs(by - ay) < 4 ? ay : by]
 
-export function Stage({ path, pickPath, menu, scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
-  path?: Move; pickPath(move?: Move): void; menu(value: MenuAt): void
+export function Stage({ characters, path, pickPath, menu, scene, ms, transition, assets, tool, selected, editing, locked, issue, badge, low, paletteScene, onSplit, onSelect, onMenu, onChange, onText, onLine, onEditing, onMove, onPopup }: {
+  characters: AssetItem[]; path?: Move; pickPath(move?: Move): void; menu(value: MenuAt): void
   scene: Scene; ms: number; transition: Transition; assets: DrawAssets; tool: Tool; selected: string; editing: string; locked: boolean
   issue?: Issue; badge?: string
   low: boolean; paletteScene?: Scene
@@ -141,8 +142,9 @@ export function Stage({ path, pickPath, menu, scene, ms, transition, assets, too
     </div>}
     {box && item && isText(item) && tool === '선택' && !editing && !locked &&
       <div className="chips" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
-        style={{ left: Math.max(180, Math.min(780, item.center[0] * SCALE)), top: box.y * SCALE < 42 || (colors && box.y + box.h / 2 >= 90 && (box.y + box.h) * SCALE <= 500)
+        style={{ left: Math.max(220, Math.min(740, item.center[0] * SCALE)), top: box.y * SCALE < 42 || (colors && box.y + box.h / 2 >= 90 && (box.y + box.h) * SCALE <= 500)
           ? (box.y + box.h) * SCALE + 6 : box.y * SCALE - 42 }}>
+        <Speaker scene={scene} line={item} characters={characters} assets={assets.assets} menu={menu} change={onMove} />
         <button onClick={() => onEditing(item.id)}>글 고치기</button>
         <button className={low ? 'low' : ''} aria-expanded={colors} onClick={() => setColors(!colors)}>
           <i style={{ background: item.color ?? INK }} />글자색{low && ' · 묻힘'}</button>

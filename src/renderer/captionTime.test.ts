@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest'
+import { sceneSchema } from '../shared/schema'
 import { resolveScene } from '../shared/time'
 import type { AssetItem, Scene, TextItem } from '../shared/types'
 import { captionGap, captionLine, captions, moveCaption, splitCaption } from './captionTime'
-import { mergeScenes, setLength } from './model'
+import { mergeScenes, removeItem, setLength, trimForMerge } from './model'
 import { express, splitFace } from './portrait'
 import { moveMarker } from './timing'
 
@@ -194,4 +195,54 @@ test('같은 시각의 마커라도 다른 줄에 따로 붙인 마커는 남긴
   const next = moveCaption(linked, text.id, 'to', 750, 0, [])
   expect(next.markers?.map(m => m.ms)).toEqual([750, 1000])
   expect(next.items).toEqual(linked.items)
+})
+
+test('듣는 여우만 웃어도 평온한 고양이의 대사와 해설은 따라가지 않는다', () => {
+  const said = { ...line, speaker: cat.id }
+  const narration = { ...line, id: 'story', speaker: null }
+  const both = { ...talk, items: [fox, cat, said, narration] }
+  expect(splitFace(both, fox, 'next').next.items).toEqual([fox])
+  expect(splitFace(both, cat, 'next').next.items).toEqual([cat, said])
+  expect(sceneSchema.parse(both).items).toEqual(both.items)
+  const legacy = { ...talk, items: [fox, cat, line] }
+  expect(sceneSchema.parse(legacy).items[2]).not.toHaveProperty('speaker')
+  expect(splitFace(legacy, fox, 'next').next.items).toEqual([fox, line])
+})
+
+test('나눈 자막과 복사한 씬은 화자를 유지하고 합칠 때 뒤쪽 인물의 새 ID를 쓴다', () => {
+  const said = { ...text, speaker: cat.id }
+  const first = { ...scene, items: [cat, said] }
+  const split = splitCaption(first, said, 1200)!.scene
+  const copy = structuredClone(split)
+  const merged = mergeScenes(first, copy)
+  const other = merged.items[2]
+  expect(other.id).not.toBe(cat.id)
+  expect(merged.items.slice(3)).toMatchObject([{ speaker: other.id }, { speaker: other.id }])
+  expect(sceneSchema.safeParse(merged).success).toBe(true)
+  expect(splitFace(merged, cat, 'next').next.items.map(i => i.id)).toEqual([cat.id, said.id])
+  expect(copy.items[1]).toMatchObject({ speaker: cat.id })
+})
+
+test('화자를 지우거나 합칠 때 잘라 내면 글자는 해설로 남고 같은 ID를 다시 써도 연결되지 않는다', () => {
+  const said = { ...line, speaker: cat.id }
+  const both = { ...talk, items: [fox, cat, said] }
+  const trimmed = trimForMerge({ ...both, items: [fox, { ...cat, from: 3200 }, said] })
+  for (const edited of [removeItem(both, cat.id), trimmed]) {
+    expect(edited.items).toEqual([fox, { ...said, speaker: null }])
+    const reused = { ...edited, items: [...edited.items, cat] }
+    expect(splitFace(reused, fox, 'next').next.items).toEqual([fox])
+    expect(splitFace(reused, cat, 'next').next.items).toEqual([cat])
+  }
+  for (const speaker of ['missing', said.id]) {
+    expect(sceneSchema.safeParse({ ...both, items: [fox, { ...said, speaker }] }).success).toBe(false)
+  }
+})
+
+test('평온한 두 화자의 씬을 합쳐도 위치가 다른 대사 경계를 함께 옮긴다', () => {
+  const first = { ...scene, items: [fox, { ...text, speaker: fox.id }] }
+  const reply: TextItem = { ...text, speaker: cat.id, center: [76, 78] }
+  const joined = mergeScenes(first, { ...scene, items: [cat, reply] })
+  const moved = moveCaption(joined, text.id, 'to', 2600, 0, [fox.id, cat.id])
+  expect(moved.items[1].to).toBe(2600)
+  expect(moved.items[3].from).toBe(2600)
 })

@@ -209,3 +209,18 @@ test('내보내는 동안 고친 씬만 찾고 되돌리기와 순서 변경, �
   await session.undo()
   expect(await session.changedScenes(start)).toEqual([])
 })
+
+test('옛 씬을 열거나 화자만 바꾸면 내보낸 영상은 그대로이고 한 번에 되돌린다', async () => {
+  const before = files()
+  const open = () => Session.open(root, { program: '', script: '' }, () => undefined)
+  const session = await open()
+  const start = session.snapshot()
+  expect(files()).toEqual(before)
+  const scene = start.scenes[1]
+  const items = scene.items.map(i => 'text' in i && i.text === '기사' ? { ...i, speaker: 'knight' } : i)
+  await session.edit({ scenes: { [scene.id]: { ...scene, items } } })
+  expect((await open()).view().scenes[1].items).toContainEqual(expect.objectContaining({ speaker: 'knight' }))
+  expect(await session.changedScenes(start)).toEqual([])
+  await session.undo()
+  expect(files()).toEqual(before)
+})

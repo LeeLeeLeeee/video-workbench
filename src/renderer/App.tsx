@@ -260,7 +260,9 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     setTool('선택')
     return id
   }
-  const portraits = scene.items.filter(isAsset).filter(i => assets.assets[i.asset]?.portrait)
+  const characters = scene.items.filter(isAsset).filter(i => !i.background && assets.assets[i.asset]?.kind === 'character')
+  const picked = characters.find(i => i.id === selected)
+  const portraits = characters.filter(i => assets.assets[i.asset].portrait)
   const selectedText = scene.items.find(i => i.id === selected)
   const actor = !locked && tool === '선택' && selectedText && isAsset(selectedText) && !selectedText.background && !assets.assets[selectedText.asset]?.portrait ? selectedText : undefined
   const moves = actor ? movesFor(scene, actor.id) : []
@@ -276,13 +278,15 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   }, [playing, path?.at.ms])
   const captionItem = !locked && tool === '선택' && selectedText && isText(selectedText) ? selectedText : undefined
   const split = captionItem && !editing && !playing && splitCaption(scene, captionItem, ms)
-  const face = portraits.find(i => i.id === selected) ?? portraits.at(-1)
+  const face = captionItem?.speaker !== undefined
+    ? portraits.find(i => i.id === captionItem.speaker)
+    : portraits.find(i => i.id === selected) ?? portraits.at(-1)
   const addText = (center: Point): void => {
     const range = face && dialogue(scene, ms)
     if (face && !range) return setNotice('마커 사이를 한 프레임 이상 벌려 주세요.')
     const layout = face ? caption(face.foot[0] - placeFace(assets.assets[face.asset], '가운데').foot[0]) : { center }
     setEditing(add('text', id => {
-      const text = { id, text: '텍스트', ...layout, size: face ? 13 : 9, color: LINE_COLOR, ...(range && { from: range.from, to: range.to }) }
+      const text = { id, text: '텍스트', speaker: picked?.id ?? null, ...layout, size: face ? 13 : 9, color: LINE_COLOR, ...(range && { from: range.from, to: range.to }) }
       const next = { ...scene, ...(range && { markers: range.markers }), items: [...scene.items, text] }
       const [dark, white] = contrastAt(next, id, assets, [text, { color: '#ffffff' }])
       if (white.share < dark.share) text.color = '#ffffff'
@@ -366,7 +370,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     setSelected(layersOf(scene, id)[0]?.background ?? id)
     setRange(commentRange(scene, id, ms))
   }
-  const endComment = (): void => { setRange(null); setWords(''); setSelected('') }
+  const endComment = (keep = ''): void => { setRange(null); setWords(''); setSelected(keep) }
   const addComment = (): void => {
     const text = words.trim()
     if (!range || !text) return
@@ -375,8 +379,8 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   const useTool = (next: Tool, target = selected): void => {
     setTool(next)
     setNotice('')
-    if (next !== '코멘트') endComment()
-    else if (target && !locked) beginComment(target)
+    if (next !== '코멘트') return endComment(next === '텍스트' ? picked?.id : undefined)
+    if (target && !locked) beginComment(target)
   }
 
   // ---------- 새 버전이 오면 그 씬을 보고 있을 때 바로 비교한다 ----------
@@ -451,8 +455,8 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
         <nav>{TOOLS.map((t) => <button key={t} className={t === tool ? 'on' : ''} disabled={locked && t !== '선택'} onClick={() => useTool(t)}>{t}</button>)}</nav>
         {face && !locked && (selected === face.id || scene.items.some(i => i.id === selected && isText(i))) &&
           <Portrait key={face.asset} scene={scene} item={face} asset={assets.assets[face.asset]} ms={ms} change={change}
-            move={scene.items.some(i => isAsset(i) && i.id !== face.id && assets.assets[i.asset]?.kind === 'character') ? moveFace : undefined} />}
-        <Stage scene={stage} ms={path?.at.ms ?? ms} transition={path ? '컷' : view.video.scenes[index].transition}
+            move={characters.length > 1 ? moveFace : undefined} />}
+        <Stage characters={characters} scene={stage} ms={path?.at.ms ?? ms} transition={path ? '컷' : view.video.scenes[index].transition}
           path={path} pickPath={pickPath} menu={setMenu} assets={showing ? showing.draw : assets} tool={tool} selected={selected} editing={editing} locked={locked || !!showing} issue={path || showing ? undefined : near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
           paletteScene={playing ? undefined : scene} low={!draft && issues[index].some(i => i.kind === '묻힘' && i.items.includes(selected))}
