@@ -13,12 +13,32 @@ const scene: Scene = { id: 'a', title: '종', ms: 3000, markers: [{ id: 'bell', 
 const cut = splitCaption(scene, text, 1000)!
 
 test('같은 모양으로 잇고 맞닿은 양쪽을 마커에 붙인다', () => {
-  expect(cut.scene.items[1]).toEqual({ ...text, id: cut.id, text: '다음 자막', from: 1000 })
+  expect(cut.scene.items[1]).toEqual({ ...text, id: cut.id, from: 1000 })
   expect(splitCaption(scene, text, 2990)).toBeUndefined()
   const next = moveCaption(cut.scene, cut.id, 'from', 1480, 25, [])
   expect(next.items[0].to).toEqual(link)
   expect(next.items[1].from).toEqual(link)
   expect(captions(moveMarker(next, 'bell', 1600)).map(i => [i.from, i.to])).toEqual([[0, 1600], [1600, 3000]])
+})
+
+test('빈 입력은 원문으로 잇고 옛 파일의 글도 그대로 둔다', () => {
+  const old = { ...text, text: '다음 자막' }
+  const before = { ...scene, items: [old] }
+  for (const value of ['', '   ', old.text]) {
+    const next = splitCaption(before, old, 1500, value)!
+    expect(next.scene.items).toEqual([{ ...old, to: link }, { ...old, id: next.id, from: link }])
+  }
+  expect(before.items[0]).toEqual({ ...text, text: '다음 자막' })
+  const padded = { ...text, text: '  시작  ' }
+  expect(splitCaption({ ...scene, items: [padded] }, padded, 1500, padded.text)!.scene.items[1]).toMatchObject({ text: padded.text })
+})
+
+test('위아래 자막 중 고른 줄만 나누고 겹침 허용을 이어 간다', () => {
+  const below: TextItem = { ...text, id: 'below', center: [160, 102], text: 'Start' }
+  const before: Scene = { ...scene, items: [text, below], allowOverlap: [[text.id, below.id]] }
+  const next = splitCaption(before, below, 1500, ' Finish ')!
+  expect(next.scene.items).toEqual([text, { ...below, to: link }, { ...below, id: next.id, text: 'Finish', from: link }])
+  expect(next.scene.allowOverlap).toEqual([[text.id, below.id], [text.id, next.id]])
 })
 
 test('표정만 함께 옮기고 일반 동작, 소리가 붙은 마커는 둔다', () => {
@@ -212,7 +232,8 @@ test('듣는 여우만 웃어도 평온한 고양이의 대사와 해설은 따�
 test('나눈 자막과 복사한 씬은 화자를 유지하고 합칠 때 뒤쪽 인물의 새 ID를 쓴다', () => {
   const said = { ...text, speaker: cat.id }
   const first = { ...scene, items: [cat, said] }
-  const split = splitCaption(first, said, 1200)!.scene
+  const split = splitCaption(first, said, 1200, '끝')!.scene
+  expect(splitFace(split, cat, 'next').next.items).toEqual(split.items)
   const copy = structuredClone(split)
   const merged = mergeScenes(first, copy)
   const other = merged.items[2]

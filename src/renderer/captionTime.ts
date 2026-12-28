@@ -35,15 +35,21 @@ export function captionGap(line: Row[], row: Row, side: Side) {
   return Number.isFinite(gap) ? gap : 0
 }
 
-export function splitCaption(scene: Scene, text: TextItem, time: number) {
+export function canSplitCaption(scene: Scene, text: TextItem, time: number) {
   const ms = Math.round(time)
   const { from, to } = captions(scene).find(i => i.id === text.id)!
-  if (ms - from < FRAME || Math.min(scene.ms, to) - ms < FRAME) return
+  return ms - from >= FRAME && Math.min(scene.ms, to) - ms >= FRAME
+}
+
+export function splitCaption(scene: Scene, text: TextItem, time: number, value = text.text) {
+  if (!canSplitCaption(scene, text, time)) return
+  const ms = Math.round(time)
   const marker = scene.markers?.find(m => m.ms === ms)
   const cut = marker ? { marker: marker.id } : ms
   const id = nextId(itemKeys(scene), 'text')
+  const nextText = value === text.text ? value : value.trim() || text.text
   const items = [...scene.items]
-  items.splice(items.findIndex(i => i.id === text.id), 1, { ...text, to: cut }, { ...text, id, text: '다음 자막', from: cut })
+  items.splice(items.findIndex(i => i.id === text.id), 1, { ...text, to: cut }, { ...text, id, text: nextText, from: cut })
   const effects = [...scene.effects]
   for (const e of scene.effects) {
     if (e.item !== text.id || (e.effect !== '이동' && e.effect !== '딤')) continue

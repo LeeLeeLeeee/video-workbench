@@ -12,7 +12,7 @@ import { listen } from './audio'
 import { RoomPicker, type RoomPreview } from './RoomPicker'
 import { Portrait } from './PortraitPanel'
 import { caption, dialogue, placeFace, resizeAsset, splitFace } from './portrait'
-import { splitCaption } from './captionTime'
+import { canSplitCaption, splitCaption } from './captionTime'
 import { movesFor, newMove, type Move } from './movement'
 import { Bar } from './Bar'
 import { Compare } from './Compare'
@@ -79,7 +79,9 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
   const [tool, setTool] = useState<Tool>('선택')
   const [selected, setSelected] = useState('')
   const [pathId, setPathId] = useState('')
-  const [editing, setEditing] = useState('')
+  const [editor, setEditing] = useState<string | { id: string; scene: string; at: number }>('')
+  const splitting = typeof editor !== 'string'
+  const editing = splitting ? editor.id : editor
   const [range, setRange] = useState<[number, number] | null>(null)
   const [words, setWords] = useState('')
   const [menu, setMenu] = useState<MenuAt | null>(null)
@@ -295,7 +297,25 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
     else if (path && path.at.ms !== ms) seek(Math.min(scene.ms, path.at.ms))
   }, [playing, path?.at.ms])
   const captionItem = !locked && tool === '선택' && selectedText && isText(selectedText) ? selectedText : undefined
-  const split = captionItem && !editing && !playing && splitCaption(scene, captionItem, ms)
+  useEffect(() => {
+    if (!splitting) return
+    const cancel = () => setEditing('')
+    window.addEventListener('blur', cancel)
+    return () => window.removeEventListener('blur', cancel)
+  }, [splitting])
+  const canSplit = captionItem && !editing && !playing && canSplitCaption(scene, captionItem, ms)
+  const editText = (id: string, text?: string) => {
+    setEditing(id)
+    if (text === undefined) return
+    const current = scene.items.find(i => i.id === editing)
+    if (!current || !isText(current)) return
+    if (!splitting && current.text !== text) change(withItem(scene, editing, () => ({ ...current, text })))
+    if (!splitting || scene.id !== editor.scene || playing || locked) return
+    const split = splitCaption(scene, current, editor.at, text)
+    if (!split) return
+    change(split.scene)
+    setSelected(split.id)
+  }
   const face = captionItem?.speaker !== undefined
     ? portraits.find(i => i.id === captionItem.speaker)
     : portraits.find(i => i.id === selected) ?? portraits.at(-1)
@@ -461,7 +481,7 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
       {view.run ? <><p className="run" role="status"><i />{view.run.tool === 'claude' ? 'Claude' : 'Codex'} {view.run.stopping ? '멈추는 중' : '실행 중'} · 씬 {view.video.scenes.findIndex((s) => s.id === view.run!.scene) + 1} {view.run.activity} · <Minutes since={view.run.startedAt} /></p>
         <button disabled={view.run.stopping} onClick={() => void act(window.film.stop())}>멈추기</button></>
         : notice && <p className="notice" role="alert" title={noticeText}>{noticeText}</p>}
-      <span className="saved">{importing ? '가져오는 중' : draft ? '저장 중' : '저장됨'}</span>
+      <span className="saved">{importing ? '가져오는 중' : draft ? '저장 중' : splitting ? 'Enter로 나누기 · Esc로 취소' : '저장됨'}</span>
       <button disabled={!view.canUndo} onClick={() => void undo()}>되돌리기</button>
       <button className="wide" disabled={progress === null && (!complete || checking)} title={complete ? '' : '빈 씬이 없고 코멘트와 버전 검토를 모두 마치면 켜집니다'} onClick={exportVideo}>{progress === null ? checking && complete ? '검수 중' : outdated ? '다시 내보내기' : '내보내기' : `${Math.round(progress * 100)}% · 취소`}</button>
     </header>
@@ -476,15 +496,11 @@ function Editor({ view, fresh, assets, samples, onOpen, onAssets }: { view: View
           <Portrait key={face.asset} scene={scene} item={face} asset={assets.assets[face.asset]} ms={ms} change={change}
             move={characters.length > 1 ? moveFace : undefined} />}
         <Stage characters={characters} scene={stage} ms={path?.at.ms ?? ms} transition={path ? '컷' : view.video.scenes[index].transition}
-          path={path} pickPath={pickPath} menu={setMenu} assets={showing ? showing.draw : assets} tool={tool} selected={selected} editing={editing} locked={locked || !!showing} issue={path || showing ? undefined : near}
+          path={path} pickPath={pickPath} menu={setMenu} assets={showing ? showing.draw : assets} tool={tool} selected={selected} editing={editing} splitting={splitting} locked={locked || !!showing} issue={path || showing ? undefined : near}
           badge={range ? String(mine.length + 1) : undefined} onSelect={(id) => (tool === '코멘트' && !locked ? beginComment(id) : setSelected(id))} onMenu={itemMenu} onChange={setDraft} onMove={change}
           paletteScene={playing ? undefined : scene} low={!draft && issues[index].some(i => i.kind === '묻힘' && i.items.includes(selected))}
-          onSplit={split ? () => { change(split.scene); setSelected(split.id); setEditing(split.id) } : undefined}
-          onText={addText} onLine={addLine} onPopup={popup} onEditing={(id, text) => {
-            const current = scene.items.find(i => i.id === editing)
-            if (text !== undefined && current && isText(current) && current.text !== text) change(withItem(scene, editing, () => ({ ...current, text })))
-            setEditing(id)
-          }} />
+          onSplit={canSplit ? () => setEditing({ id: captionItem.id, scene: scene.id, at: ms }) : undefined}
+          onText={addText} onLine={addLine} onPopup={popup} onEditing={editText} />
         {tool === '에셋 추가' && !locked && <Assets key={scene.id} assets={assets} scenes={view.scenes} onPick={addAsset}
           current={activeRoom && 'asset' in activeRoom ? assets.assets[activeRoom.asset]?.room : undefined}
           preview={preview} show={setPreview} confirm={importRoom} cancel={() => useTool('선택')} onReplaced={async name => {
